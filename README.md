@@ -1,6 +1,9 @@
 # Brevity
 
-Brevity is a browser-based study app. The macOS and Windows downloads run a local server and open the browser for you.
+Brevity is a browser-based study app. 
+The idea was to create a program that asks unlimited questions until the user comprehends the selected material.
+
+The macOS and Windows downloads run a local server and open the browser for you.
 
 ## Download and open on a Mac
 
