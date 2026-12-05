@@ -12,7 +12,7 @@ CHECKSUMS = {
     "arm64": "f652bba7398abbccbba28b60175c2f22587b3f205a2686998d68a06b2605f57c",
 }
 SOURCE = Path(__file__).resolve().parent
-FILES = ("desktop.py", "server.py", "connections.py", "figures.py", "local_ai.py", "materials.py", "index.html", "README.md", "Start Brevity.cmd")
+FILES = ("desktop.py", "updater.py", "release-version.txt", "server.py", "connections.py", "figures.py", "local_ai.py", "materials.py", "index.html", "README.md", "Start Brevity.cmd")
 
 
 def build(architecture, destination, runtime):
@@ -29,7 +29,11 @@ def build(architecture, destination, runtime):
     output = destination / f"Brevity-Windows-{suffix}.zip"
     with ZipFile(io.BytesIO(data)) as embedded, ZipFile(output, "w", ZIP_DEFLATED) as zip_file:
         for name in FILES:
-            zip_file.write(SOURCE / name, f"Brevity/{name}")
+            if name.endswith(".cmd"):
+                command = (SOURCE / name).read_text(encoding="ascii")
+                zip_file.writestr(f"Brevity/{name}", command.replace("\n", "\r\n"))
+            else:
+                zip_file.write(SOURCE / name, f"Brevity/{name}")
         for directory in ("assets", "docs"):
             for path in sorted((SOURCE / directory).rglob("*")):
                 if path.is_file():

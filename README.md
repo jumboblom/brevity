@@ -34,6 +34,10 @@ The included build is ad hoc signed and has not been notarized by Apple. macOS m
 
 This is a portable release. It does not install Claude Code, Ollama, or Poppler.
 
+## Updates
+
+New desktop builds check GitHub Releases automatically and download verified app updates in the background. Close and reopen Brevity to use a downloaded update. Practice data stays in your browser and local data folder. Copies released before the updater need one fresh download. If you run the source directly, use Git to update your checkout.
+
 ## Connect a question source
 
 - Open **options → sign in** to connect your local AI. Existing sets choose their source in **edit set**.
@@ -58,7 +62,7 @@ From this folder on an Apple silicon Mac with Python 3.12 installed:
 
     python3.12 -m venv .venv
     .venv/bin/pip install pyinstaller==6.16.0
-    .venv/bin/pyinstaller --noconfirm --windowed --name Brevity --target-architecture arm64 --osx-bundle-identifier app.brevity.local --add-data "index.html:." --add-data "assets:assets" desktop.py
+    .venv/bin/pyinstaller --noconfirm --windowed --name Brevity --target-architecture arm64 --osx-bundle-identifier app.brevity.local --icon assets/brevity-icon.icns --add-data "index.html:." --add-data "assets:assets" --add-data "release-version.txt:." desktop.py
     ditto -c -k --sequesterRsrc --keepParent dist/Brevity.app Brevity-macOS-arm64.zip
 
 Third-party renderer licenses are included under assets/.
@@ -69,4 +73,4 @@ From the source folder with Python installed, run **python build_windows.py amd6
 
 ## Publish and update on GitHub
 
-Extract the source ZIP and keep the Brevity folder as your editable project. In GitHub Desktop, create a repository in that folder, commit the source, and choose Publish repository. For later changes, edit the same folder, run Brevity locally to preview, then commit and push. Attach the Mac and Windows ZIP files to Releases when you want users to download new builds.
+Extract the source ZIP and keep the Brevity folder as your editable project. In GitHub Desktop, create a repository in that folder, commit the source, and choose Publish repository. For later changes, edit the same folder, run Brevity locally to preview, then commit and push. A workflow builds and publishes updated Mac and Windows downloads when app files change on main.

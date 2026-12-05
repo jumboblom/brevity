@@ -1,0 +1,48 @@
+name: Build Brevity release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.py'
+      - index.html
+      - 'assets/**'
+      - 'Start Brevity.cmd'
+      - release-version.txt
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brevity-release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test updater
+        run: python -m unittest test_updater
+      - name: Build automatic update and desktop downloads
+        run: |
+          tag="v0.1.${GITHUB_RUN_NUMBER}"
+          echo "BREVITY_TAG=$tag" >> "$GITHUB_ENV"
+          printf '%s\n' "${tag#v}" > release-version.txt
+          mkdir -p release
+          python build_update.py "$tag" --output release
+          python build_windows.py amd64 --output release
+          python build_windows.py arm64 --output release
+          python -m pip install pyinstaller==6.16.0
+          python -m PyInstaller --noconfirm --windowed --name Brevity --target-architecture arm64 --osx-bundle-identifier app.brevity.local --icon assets/brevity-icon.icns --add-data 'index.html:.' --add-data 'assets:assets' --add-data 'release-version.txt:.' desktop.py
+          ditto -c -k --sequesterRsrc --keepParent dist/Brevity.app release/Brevity-macOS-arm64.zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$BREVITY_TAG" release/*.zip --target "$GITHUB_SHA" --title "Brevity $BREVITY_TAG" --generate-notes --latest

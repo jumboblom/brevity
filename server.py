@@ -348,12 +348,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.send(json.dumps({"error": str(e)}), 400, "application/json")
         asset = re.fullmatch(
-            r"/assets/(notation\.js|smiles-drawer\.min\.js|math/(?:katex\.min\.(?:js|css)|"
+            r"/assets/(brevity-icon\.png|notation\.js|smiles-drawer\.min\.js|math/(?:katex\.min\.(?:js|css)|"
             r"mhchem\.min\.js|fonts/KaTeX_[A-Za-z0-9-]+\.woff2))", u.path
         )
         if asset:
             relative = asset.group(1)
-            content_types = {".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+            content_types = {".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png"}
             try:
                 with open(os.path.join(HERE, "assets", relative), "rb") as f:
                     return self.send(f.read(), ctype=content_types[os.path.splitext(relative)[1]])

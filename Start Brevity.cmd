@@ -9,6 +9,7 @@ echo Download the portable Windows release to use the included Python runtime.
 pause
 exit /b 1
 :bundled
+set "BREVITY_PORTABLE=1"
 "%~dp0runtime\python.exe" "%~dp0desktop.py"
 goto done
 :system
