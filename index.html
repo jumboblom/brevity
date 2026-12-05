@@ -95,16 +95,9 @@ main { width: 100%; text-transform: lowercase; }
 .workspace { box-sizing: border-box; min-width: 0; width: 100%; max-width: 780px; padding: 0 clamp(2px, 1.2vw, 14px); justify-self: center; }
 .activity-graph { margin: 0; }
 .activity-graph figcaption { margin-bottom: 6px; }
-.activity-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
-.activity-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 0.75em;
-  height: 0.75em;
-  margin-inline-end: 4px;
-  background: var(--good);
-}
-.activity-legend .missed::before { background: var(--wrong); }
+.mastery-progress { margin: 0 0 18px; }
+.mastery-progress progress { display: block; width: 100%; max-width: 24rem; margin-top: 4px; accent-color: var(--good); }
+#activityDetail { margin: 8px 0 0; }
 .activity-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
 .activity-axis, .activity-days { height: clamp(124px, 29vh, 240px); }
 .activity-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; padding-right: 3px; font-size: 0.85em; line-height: 1; }
@@ -118,9 +111,20 @@ main { width: 100%; text-transform: lowercase; }
   border-right: 0;
   background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
 }
-.activity-day { height: 100%; display: flex; flex-direction: column; justify-content: end; }
-.activity-day .correct { height: var(--correct-share); background: var(--good); }
-.activity-day .missed { height: var(--missed-share); background: var(--wrong); }
+.activity-day {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+.activity-day[aria-pressed="true"] { background: var(--selection); }
+.activity-day .accuracy { height: var(--accuracy); background: var(--link); }
+.activity-day[data-answered="true"] .accuracy { min-height: 2px; }
 .activity-dates { grid-column: 2; display: flex; justify-content: space-between; gap: 2px; font-size: 0.85em; }
 .workspace section { overflow-wrap: anywhere; }
 #saved .selected-set { background: var(--selection); }
@@ -407,12 +411,15 @@ td.n, th.n { text-align: right; }
   aria-controls="setup" aria-orientation="vertical"></div>
 <div class="workspace">
 <section id="dashboard" aria-labelledby="activityTitle">
-  <h1 id="activityTitle">Practice activity</h1>
+  <h1 id="activityTitle">Activity</h1>
+  <div class="mastery-progress">
+    <div id="masteryOverview"></div>
+    <progress id="masteryMeter" aria-labelledby="masteryOverview" hidden></progress>
+  </div>
   <figure class="activity-graph">
-    <figcaption class="muted">Answers per day · last 14 days</figcaption>
-    <div class="activity-legend"><span>Correct</span><span class="missed">Missed</span></div>
+    <figcaption id="accuracyOverview" class="muted">Daily accuracy · last 14 days</figcaption>
     <div id="activityPlot" class="activity-plot"></div>
-    <p id="activityEmpty" class="muted" hidden>New answers will appear here.</p>
+    <p id="activityDetail" class="muted" role="status"></p>
   </figure>
 </section>
 <section id="editor" class="hidden">
@@ -763,20 +770,45 @@ function renderActivity(today = new Date()) {
     }, { correct: 0, missed: 0 });
     return { label: activityDate.format(date), ...scores };
   });
-  const maximum = Math.max(...days.map(day => day.correct + day.missed));
-  const step = Math.max(1, Math.ceil(maximum / 4));
-  const scale = step * 4;
-  $("activityEmpty").hidden = maximum > 0;
+  const progress = store.courses.reduce((summary, set) => {
+    const topics = activeTopics(set);
+    summary.total += topics.length;
+    summary.mastered += topics.filter(topic => mastered(set, topic)).length;
+    return summary;
+  }, { total: 0, mastered: 0 });
+  $("masteryOverview").textContent = `${progress.mastered} of ${progress.total} active topics mastered`;
+  const meter = $("masteryMeter");
+  meter.hidden = progress.total === 0;
+  meter.max = progress.total || 1;
+  meter.value = progress.mastered;
+
+  const answered = days.reduce((count, day) => count + day.correct + day.missed, 0);
+  const correct = days.reduce((count, day) => count + day.correct, 0);
+  const average = answered ? ` · ${Math.round(correct / answered * 100)}% overall` : "";
+  $("accuracyOverview").textContent = `Daily accuracy · last 14 days${average}`;
+  const latest = days.findLastIndex(day => day.correct + day.missed > 0);
   $("activityPlot").innerHTML = `
-    <div class="activity-axis" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${mark * step}</span>`).join("")}</div>
-    <div class="activity-days">${days.map(day => {
-      const label = `${day.label}: ${day.correct} correct, ${day.missed} missed`;
-      return `<div class="activity-day" role="img" aria-label="${esc(label)}" title="${esc(label)}"
-        style="--correct-share:${day.correct / scale * 100}%;--missed-share:${day.missed / scale * 100}%">
-        <span class="missed"></span><span class="correct"></span></div>`;
+    <div class="activity-axis" aria-hidden="true">${[100, 75, 50, 25, 0].map(mark => `<span>${mark}%</span>`).join("")}</div>
+    <div class="activity-days">${days.map((day, index) => {
+      const total = day.correct + day.missed;
+      const percent = total ? Math.round(day.correct / total * 100) : 0;
+      const label = total ? `${day.label}: ${percent}% correct (${day.correct} of ${total})` : `${day.label}: no answers`;
+      return `<button type="button" class="activity-day" data-answered="${total > 0}" aria-pressed="${index === latest}"
+        aria-label="${esc(label)}" title="${esc(label)}" style="--accuracy:${percent}%">
+        <span class="accuracy"></span></button>`;
     }).join("")}</div>
     <div class="activity-dates" aria-hidden="true"><span>${esc(days[0].label)}</span><span>Today</span></div>`;
+  $("activityDetail").textContent = $("activityPlot").querySelector('[aria-pressed="true"]')?.title
+    || "Answer a question to start tracking accuracy.";
 }
+
+$("activityPlot").onclick = event => {
+  const day = event.target.closest(".activity-day");
+  if (!day) return;
+  $("activityPlot").querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+  day.setAttribute("aria-pressed", "true");
+  $("activityDetail").textContent = day.title;
+};
 
 function recordActivity(set, correct) {
   const activity = set.activity ||= {};
