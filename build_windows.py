@@ -30,10 +30,11 @@ def build(architecture, destination, runtime):
     with ZipFile(io.BytesIO(data)) as embedded, ZipFile(output, "w", ZIP_DEFLATED) as zip_file:
         for name in FILES:
             zip_file.write(SOURCE / name, f"Brevity/{name}")
-        for path in sorted((SOURCE / "assets").rglob("*")):
-            if path.is_file():
-                relative = path.relative_to(SOURCE).as_posix()
-                zip_file.write(path, f"Brevity/{relative}")
+        for directory in ("assets", "docs"):
+            for path in sorted((SOURCE / directory).rglob("*")):
+                if path.is_file():
+                    relative = path.relative_to(SOURCE).as_posix()
+                    zip_file.write(path, f"Brevity/{relative}")
         for name in embedded.namelist():
             content = embedded.read(name)
             if name.endswith("._pth"):
