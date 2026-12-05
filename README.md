@@ -54,7 +54,7 @@ Requires Python 3.10 or newer. No Python packages are needed to run the server.
 
 Open http://127.0.0.1:8780/. Use the address printed in the terminal if that port was already occupied. For PDF text extraction install Poppler (pdftotext). Brevity reads Word (.docx) text on Windows. Convert RTF to TXT on Windows before uploading.
 
-Sets, import banks, and progress are stored in your browser for the local URL. Original uploads and extracted text are kept in ~/.practice/materials. A new browser or localhost port has separate browser storage. The optional reference figure feature searches Wikimedia Commons when opened.
+Brevity saves sets, folders, question banks, and progress to `~/.practice/progress.json`. Open Brevity in your existing browser after upgrading to import its saved progress. Once imported, clearing browser data or opening another browser on the same computer leaves your progress intact. Uploads and extracted text live in `~/.practice/materials`. The optional reference figure feature searches Wikimedia Commons when opened.
 
 ## Build an Apple silicon release
 

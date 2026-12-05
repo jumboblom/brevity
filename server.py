@@ -275,6 +275,32 @@ def lan_ip():
         s.close()
 
 
+PROGRESS_LOCK = threading.Lock()
+PROGRESS_LIMIT = 64 * 1024 * 1024
+
+
+def read_progress(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return {"revision": None, "store": None}
+
+
+def write_progress(path, progress):
+    os.makedirs(DATA, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=DATA, prefix=".progress-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(progress, file, ensure_ascii=True, separators=(",", ":"))
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 class Handler(BaseHTTPRequestHandler):
     key = None
 
@@ -311,6 +337,34 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def progress(self, update=False):
+        path = os.path.join(DATA, "progress.json")
+        try:
+            if update:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= PROGRESS_LIMIT:
+                    return self.send('{"error":"Invalid progress size."}', 413, "application/json")
+                request = json.loads(self.rfile.read(length))
+                store = request.get("store") if isinstance(request, dict) else None
+                if not isinstance(store, dict) or any(
+                    not isinstance(store.get(field), list) for field in ("courses", "folders")
+                ):
+                    raise ValueError
+        except (ValueError, UnicodeError):
+            return self.send('{"error":"Invalid progress data."}', 400, "application/json")
+        try:
+            with PROGRESS_LOCK:
+                current = read_progress(path)
+                if update:
+                    if current["revision"] != request.get("revision"):
+                        return self.send('{"error":"Progress changed in another tab."}', 409, "application/json")
+                    current = {"revision": secrets.token_hex(16), "store": store}
+                    write_progress(path, current)
+        except (OSError, ValueError):
+            return self.send('{"error":"Could not access local progress."}', 500, "application/json")
+        result = {"revision": current["revision"]} if update else current
+        return self.send(json.dumps(result), ctype="application/json")
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         given = (urllib.parse.parse_qs(u.query).get("key") or [""])[0]
@@ -323,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._allowed():
             return self.send("Forbidden", 403, "text/plain")
+        if u.path == "/api/progress":
+            return self.progress()
         if u.path == "/api/connections":
             if self._remote():
                 return self.send('{"error":"Manage connections on the computer running Brevity."}', 403, "application/json")
@@ -387,6 +443,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed() or not self._same_origin():
             return self.send("Forbidden", 403, "text/plain")
         u = urllib.parse.urlparse(self.path)
+        if u.path == "/api/progress":
+            if self.headers.get_content_type() != "application/json":
+                return self.send("Unsupported content type", 415, "text/plain")
+            return self.progress(update=True)
         if u.path in ("/api/connections/claude", "/api/connections/codex"):
             if self._remote():
                 return self.send('{"error":"Start sign-in on the computer running Brevity."}', 403, "application/json")

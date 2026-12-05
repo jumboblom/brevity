@@ -613,7 +613,7 @@ Use clear plain-text headings and reference the source filename and page or slid
 </dialog>
 </main>
 <script src="/assets/notation.js"></script>
-<script>
+<script type="module">
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -759,16 +759,96 @@ const KEYS = "ABCDEFGH";
 const CHECKS = 3;
 const PREFETCH_COUNT = 3;
 
+let C = null;
+let S = null;
+
 // ---------- storage
-const load = () => { try { return JSON.parse(localStorage.getItem("practice") || "{}"); } catch { return {}; } };
-let store = load();
+const diskNotice = document.createElement("p");
+diskNotice.hidden = true;
+diskNotice.setAttribute("role", "status");
+document.body.prepend(diskNotice);
+
+function progressNotice(message = "") {
+  diskNotice.textContent = message;
+  diskNotice.hidden = !message;
+}
+
+function readCache(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
+
+function cache(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+
+const previousProgress = readCache("practice");
+const unsaved = readCache("practice-pending");
+let disk = null;
+try {
+  const response = await fetch("/api/progress", { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error("Could not read local progress.");
+  disk = await response.json();
+} catch {
+  progressNotice("local progress is unavailable. changes will be retried while this page is open.");
+}
+
+let revision = disk ? disk.revision : (unsaved?.revision ?? readCache("practice-revision"));
+let pending = false;
+let saving = false;
+let conflicted = false;
+const resumePending = unsaved && (!disk || unsaved.revision === disk.revision);
+const store = (resumePending ? unsaved.store : disk?.store) ?? previousProgress ?? {};
 store.courses ||= [];
 store.folders ||= [];
-const save = () => localStorage.setItem("practice", JSON.stringify(store));
 
-// ---------- state
-let C = null;            // current course
-let S = null;            // current session
+function save() {
+  pending = true;
+  cache("practice-pending", { revision, store });
+  void flushProgress();
+}
+
+async function flushProgress() {
+  if (saving || !pending || conflicted) return;
+  saving = true;
+  try {
+    while (pending) {
+      pending = false;
+      const snapshot = JSON.stringify({ revision, store });
+      const response = await fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: snapshot,
+        keepalive: new Blob([snapshot]).size < 60000,
+        signal: AbortSignal.timeout(10000)
+      });
+      if (response.status === 409) {
+        conflicted = true;
+        progressNotice("progress changed in another tab. reopen brevity to load the saved progress.");
+        return;
+      }
+      if (!response.ok) throw new Error("Could not save local progress.");
+      revision = (await response.json()).revision;
+      cache("practice-revision", revision);
+      cache("practice", JSON.parse(snapshot).store);
+      cache("practice-pending", pending ? { revision, store } : null);
+      progressNotice();
+    }
+  } catch {
+    pending = true;
+    progressNotice("progress is waiting to be saved to disk. keep this page open to retry.");
+  } finally {
+    saving = false;
+  }
+}
+
+if (resumePending || (disk && disk.store === null && previousProgress)) save();
+else if (disk?.store) {
+  cache("practice-revision", revision);
+  cache("practice", store);
+  cache("practice-pending", null);
+}
+window.addEventListener("online", flushProgress);
+setInterval(flushProgress, 5000);
 
 const activityDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -1475,11 +1555,7 @@ $("importForm").onsubmit = e => {
     const questions = importedBatch($("quizJSON").value, previous || []);
     if (!questions.length) { $("importStatus").textContent = "Those questions are already in this set."; return; }
     c.importedQuestions = [...(previous || []), ...questions];
-    try { save(); }
-    catch {
-      c.importedQuestions = previous;
-      throw new Error("Browser storage is full. Try a smaller batch.");
-    }
+    save();
     $("quizJSON").value = "";
     $("importStatus").textContent = `Imported ${questions.length} questions.`;
     renderTopics(c);
