@@ -23,6 +23,10 @@ import figures
 import local_ai
 import materials
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from zipfile import BadZipFile
+
+import updater
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.expanduser(os.environ.get("PRACTICE_HOME", "~/.practice"))
@@ -301,6 +305,31 @@ def write_progress(path, progress):
             os.unlink(temporary)
 
 
+def running_version():
+    try:
+        return updater.version(Path(HERE, updater.VERSION).read_text()) or (0, 0, 0)
+    except FileNotFoundError:
+        return (0, 0, 0)
+
+
+def desktop_command():
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *sys.argv[1:]]
+    if Path(sys.argv[0]).name == "desktop.py" and os.environ.get("BREVITY_PORTABLE") == "1":
+        return [sys.executable, str(Path(sys.argv[0]).resolve()), *sys.argv[1:]]
+    return None
+
+
+def open_data_folder():
+    folder = str(Path(DATA).resolve())
+    os.makedirs(folder, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(folder)
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", folder],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class Handler(BaseHTTPRequestHandler):
     key = None
 
@@ -336,6 +365,42 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
+
+    def desktop_action(self, path):
+        if self._remote() or self.headers.get_content_type() != "application/json":
+            return self.send('{"error":"Use this option on the computer running Brevity."}', 403, "application/json")
+        length = self.headers.get("Content-Length", "0")
+        if length != "2" or self.rfile.read(2) != b"{}":
+            return self.send('{"error":"Invalid request."}', 400, "application/json")
+        if path == "/api/open-data-folder":
+            try:
+                open_data_folder()
+            except (OSError, subprocess.SubprocessError):
+                return self.send('{"error":"Could not open the Brevity data folder."}', 500, "application/json")
+            return self.send('{"opened":true}', ctype="application/json")
+
+        command = desktop_command()
+        if command is None or os.environ.get("BREVITY_DISABLE_UPDATES"):
+            return self.send('{"error":"Update checks are available in the downloadable app."}', 400, "application/json")
+        with self.server.update_lock:
+            if self.server.restart_command:
+                return self.send('{"error":"An update is already being applied."}', 409, "application/json")
+            current = running_version()
+            destination = Path(DATA).resolve() / "updates"
+            try:
+                staged, _ = updater.newest_local(destination, current)
+                if staged == current:
+                    updater.download_latest(destination, current)
+                latest, _ = updater.newest_local(destination, current)
+            except (OSError, ValueError, BadZipFile, SyntaxError):
+                return self.send('{"error":"Could not check for updates. Try again."}', 502, "application/json")
+            if latest == current:
+                return self.send('{"updated":false}', ctype="application/json")
+            self.server.restart_command = command
+            try:
+                self.send(json.dumps({"updated": True, "version": latest}), ctype="application/json")
+            finally:
+                self.server.shutdown()
 
     def progress(self, update=False):
         path = os.path.join(DATA, "progress.json")
@@ -379,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send("Forbidden", 403, "text/plain")
         if u.path == "/api/progress":
             return self.progress()
+        if u.path == "/api/update-version":
+            return self.send(json.dumps({"version": running_version()}), ctype="application/json")
         if u.path == "/api/connections":
             if self._remote():
                 return self.send('{"error":"Manage connections on the computer running Brevity."}', 403, "application/json")
@@ -443,6 +510,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed() or not self._same_origin():
             return self.send("Forbidden", 403, "text/plain")
         u = urllib.parse.urlparse(self.path)
+        if u.path in ("/api/check-updates", "/api/open-data-folder"):
+            return self.desktop_action(u.path)
         if u.path == "/api/progress":
             if self.headers.get_content_type() != "application/json":
                 return self.send("Unsupported content type", 415, "text/plain")
@@ -499,10 +568,19 @@ def main():
               "Keep this link private.\n", flush=True)
     if not os.environ.get("PRACTICE_NO_BROWSER"):
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    srv.update_lock = threading.Lock()
+    srv.restart_command = None
     try:
-        srv.serve_forever()
+        with srv:
+            srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    if srv.restart_command:
+        env = dict(os.environ, PRACTICE_PORT=str(srv.server_address[1]),
+                   PRACTICE_NO_BROWSER="1", PYINSTALLER_RESET_ENVIRONMENT="1")
+        flags = subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0
+        subprocess.Popen(srv.restart_command, env=env, creationflags=flags, start_new_session=sys.platform != "win32",
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":

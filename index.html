@@ -343,6 +343,9 @@ td.n, th.n { text-align: right; }
           <button id="darkMode" type="button">Dark mode</button>
           <button id="wordingStyle" type="button">Wording: regular</button>
           <button id="questionOrder" type="button">Question order: random</button>
+          <button id="checkUpdates" type="button">check for updates</button>
+          <button id="openDataFolder" type="button">go to folder</button>
+          <div id="desktopStatus" class="muted" role="status" hidden></div>
           <button id="signIn" type="button" aria-haspopup="dialog">Sign in</button>
         </div>
       </details>
@@ -849,6 +852,64 @@ else if (disk?.store) {
 }
 window.addEventListener("online", flushProgress);
 setInterval(flushProgress, 5000);
+
+async function desktopAction(button, path, loading, action) {
+  const status = $("desktopStatus");
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = loading;
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    status.textContent = await action(result, status);
+  } catch (error) {
+    status.textContent = error.message || "try again.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("openDataFolder").onclick = event => {
+  void desktopAction(event.currentTarget, "/api/open-data-folder", "opening folder…", () => "opened brevity’s data folder.");
+};
+
+$("checkUpdates").onclick = async event => {
+  if (S) {
+    const status = $("desktopStatus");
+    status.hidden = false;
+    status.textContent = "finish or stop your practice session before updating.";
+    return;
+  }
+  await flushProgress();
+  if (pending || saving || conflicted) {
+    const status = $("desktopStatus");
+    status.hidden = false;
+    status.textContent = "save your progress before updating.";
+    return;
+  }
+  void desktopAction(event.target, "/api/check-updates", "checking for updates…", async (result, status) => {
+    if (!result.updated) return "brevity is up to date.";
+    status.textContent = "update downloaded. restarting brevity…";
+    for (let attempt = 0; attempt < 45; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      try {
+        const response = await fetch("/api/update-version", { signal: AbortSignal.timeout(1000) });
+        if (response.ok && (await response.json()).version.join(".") === result.version.join(".")) {
+          location.reload();
+          return "update installed.";
+        }
+      } catch {
+        // The local server is temporarily unavailable during restart.
+      }
+    }
+    return "update downloaded. reopen brevity to finish applying it.";
+  });
+};
 
 const activityDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
