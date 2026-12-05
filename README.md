@@ -2,7 +2,7 @@
 
 <img src="docs/brevity-banner.jpg" alt="A small diagonal dumbbell beside three blue study cards" width="720">
 
-Brevity is a browser-based study app. It turns your notes, syllabus, and other course materials into practice questions.
+Brevity is basically a lazy version of Anki. It turns your notes and syllabus into fresh multiple-choice questions and brings back the topics you miss with new questions.
 
 ## Why I made it
 
