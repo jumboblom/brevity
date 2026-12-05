@@ -1812,7 +1812,7 @@ function render() {
     `<span class="topic">${esc(q.topic || "")}</span>` +
     `<p class="q">${esc(q.q)}</p>` +
     q.choices.map((c, i) => `<button class="choice" data-i="${i}"><span class="k">${KEYS[i]}</span><span>${esc(c)}</span></button>`).join("") +
-    `<div id="after"></div>`;
+    `<button class="choice unsure-choice" type="button" data-i="-1">no se</button><div id="after"></div>`;
   window.renderRequizNotation?.($("card"));
 }
 
@@ -1899,7 +1899,8 @@ function answer(i) {
     st[t].r += Number(ok);
   }
   save(); updateBar();
-  $("after").innerHTML = `<div class="explain"><b class="${ok ? "good" : "bad"}">${ok ? "Correct." : `Not quite. Answer: ${KEYS[q.answer]}.`}</b> ${explanationMarkup(q)}</div>` +
+  const verdict = ok ? "Correct." : i === -1 ? `Answer: ${KEYS[q.answer]}.` : `Not quite. Answer: ${KEYS[q.answer]}.`;
+  $("after").innerHTML = `<div class="explain"><b class="${ok ? "good" : "bad"}">${verdict}</b> ${explanationMarkup(q)}</div>` +
     `<div id="referenceFigure"></div><div class="row"><button class="primary" id="nextBtn">Next</button></div>`;
   window.renderRequizNotation?.($("after"));
   addReferenceFigure($("referenceFigure"), q.figure_query);
