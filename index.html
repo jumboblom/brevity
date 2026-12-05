@@ -128,10 +128,28 @@ main { width: 100%; text-transform: lowercase; }
 .activity-dates { grid-column: 2; display: flex; justify-content: space-between; gap: 2px; font-size: 0.85em; }
 .workspace section { overflow-wrap: anywhere; }
 #saved .selected-set { background: var(--selection); }
-#saved .saved { width: 100%; padding: 4px; }
+#saved .saved { width: 100%; margin: 0; padding: 6px 5px; }
+#saved .saved + .saved { border-top: 1px solid var(--line); }
+.set-group + .set-group { margin-top: 14px; }
+.set-group-title { margin: 0 0 4px; color: var(--muted); font-size: 0.85em; font-weight: normal; }
+#saved .folder-row { display: flex; align-items: baseline; gap: 7px; }
+.folder-mark {
+  flex: 0 0 12px;
+  height: 8px;
+  border: 1px solid currentColor;
+  position: relative;
+}
+.folder-mark::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -4px;
+  width: 5px;
+  height: 3px;
+  border: 1px solid currentColor;
+  border-bottom: 0;
+}
 #connectionsDialog p { margin: 7px 0; }
-#startGuide p { margin: 0 0 12px; }
-#startGuide .row { margin-top: 10px; }
 #connectionsDialog hr { margin: 12px 0; }
 @media (max-width: 500px) {
   body { padding-left: 8px; padding-right: 8px; }
@@ -158,7 +176,7 @@ section { margin-top: 24px; }
 #folderPath button { padding: 2px 6px; }
 #folderDialog input, #folderDialog select { display: block; width: 100%; }
 #folderDialog .row { margin-top: 14px; }
-.folder-row { font-weight: bold; margin-bottom: 8px; }
+
 [draggable="true"] { cursor: grab; }
 .drop-target { outline: 1px dashed var(--link); outline-offset: 2px; }
 .topic-heading { margin-top: 24px; justify-content: space-between; }
@@ -336,16 +354,16 @@ td.n, th.n { text-align: right; }
       <section aria-labelledby="workflowTitle">
         <h3 id="workflowTitle">Suggested workflow</h3>
         <ol>
-          <li>Create a set. Paste topics or upload your materials.</li>
-          <li>Copy a prompt to capture exam wording or combine files into one upload.</li>
+          <li>Connect Claude Code or ChatGPT via Codex in <b>options → sign in</b>, or choose local Ollama in a set.</li>
+          <li>Make a set for a course, exam, or topic. Paste a syllabus or upload your materials, then pick a difficulty.</li>
           <li>Check topic progress. Add missing topics and pause anything outside your exam scope.</li>
-          <li>Practice sequentially for a first pass. Switch to lowest retrievability to revisit weaker topics.</li>
+          <li>Practice sequentially for a first pass, then use lowest retrievability to revisit weak topics. See your progress in <b>activity</b>.</li>
         </ol>
       </section>
       <section aria-labelledby="featuresTitle">
         <h3 id="featuresTitle">Features</h3>
         <ul>
-          <li><b>Question sources:</b> Connect Claude Code or ChatGPT through Codex in options → sign in. Use local Ollama without an account.</li>
+          <li><b>Prompts:</b> Capture exam wording or combine several files into one upload.</li>
           <li><b>Sets:</b> Choose a difficulty, use folders, and see creation and last-opened dates.</li>
           <li><b>Practice:</b> One question at a time, with equations, reaction diagrams, and sourced figures when available.</li>
           <li><b>Mastery:</b> Edit topics with undo and redo. Click the set name to go back. Stop anytime or pass three checks per active topic.</li>
@@ -354,10 +372,7 @@ td.n, th.n { text-align: right; }
         </ul>
       </section>
     </div>
-    <form method="dialog" class="row">
-      <button autofocus>Close</button>
-      <button id="openGuide" type="button">Start guide</button>
-    </form>
+    <form method="dialog"><button autofocus>Close</button></form>
   </dialog>
   <script>
   applyTheme();
@@ -562,15 +577,6 @@ Use clear plain-text headings and reference the source filename and page or slid
 
 </div>
 </div>
-<dialog id="startGuide" aria-labelledby="guideTitle" aria-describedby="guideText">
-  <h2 id="guideTitle">Welcome to Brevity</h2>
-  <p id="guideText"></p>
-  <div class="row">
-    <button id="guideBack" type="button" hidden>Back</button>
-    <button id="guideNext" type="button" autofocus>Next</button>
-    <form method="dialog"><button>Skip guide</button></form>
-  </div>
-</dialog>
 <dialog id="connectionsDialog" aria-labelledby="connectionsTitle">
   <h2 id="connectionsTitle">Sign in</h2>
   <p>Connect an AI on this computer. Sign-in opens in the provider’s browser window.</p>
@@ -913,6 +919,8 @@ function folderOptions(selected, exclude) {
   return choices.join("");
 }
 
+const sidebarNames = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function renderSaved() {
   const here = folderById(currentFolder);
   $("setsTitle").textContent = here?.name || "Sets";
@@ -926,10 +934,13 @@ function renderSaved() {
       data-drop-id="${esc(folder.id)}">${esc(folder.name)}</button>`)
   ].join(" / ");
   const folders = store.folders.filter(folder => (folder.parentId || null) === currentFolder)
+    .sort((a, b) => sidebarNames.compare(a.name, b.name))
     .map(folder => `<button type="button" class="saved folder-row" draggable="true" data-drag-kind="folder"
       data-open-folder="${esc(folder.id)}" data-drag-id="${esc(folder.id)}" data-drop-kind="folder"
-      data-drop-id="${esc(folder.id)}"><b>${esc(folder.name)}/</b></button>`);
-  const sets = store.courses.filter(c => (c.folderId || null) === currentFolder).map(c => {
+      data-drop-id="${esc(folder.id)}" aria-label="${esc(folder.name)}, folder"><span class="folder-mark" aria-hidden="true"></span><b>${esc(folder.name)}</b></button>`);
+  const sets = store.courses.filter(c => (c.folderId || null) === currentFolder)
+    .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0) || sidebarNames.compare(a.course || "", b.course || ""))
+    .map(c => {
     const active = activeTopics(c);
     const covered = active.filter(t => mastered(c, t)).length;
     const progress = active.length ? `${covered}/${active.length} topics mastered` : "";
@@ -937,10 +948,15 @@ function renderSaved() {
     return `<button type="button" class="saved${selected ? " selected-set" : ""}" ${selected ? 'aria-current="true"' : ""}
       draggable="true" data-drag-kind="set" data-drag-id="${esc(c.id)}"
       data-open-set="${esc(c.id)}" data-drop-kind="set" data-drop-id="${esc(c.id)}"><b>${esc(c.course || "Untitled")}</b>
-      <span class="muted set-meta">Last opened: ${esc(lastOpened(c).label)}</span>
+      <span class="muted set-meta">${c.lastOpenedAt ? `Last opened: ${esc(lastOpened(c).label)}` : "Not opened yet"}</span>
       ${progress ? `<span class="muted set-meta">${progress}</span>` : ""}</button>`;
   });
-  $("saved").innerHTML = [...folders, ...sets].join("") || (here ? '<p class="muted">This folder is empty.</p>' : "");
+  const both = folders.length && sets.length;
+  const group = (name, items) => items.length
+    ? `<div class="set-group" role="group" aria-label="${name}">${both ? `<h2 class="set-group-title">${name}</h2>` : ""}${items.join("")}</div>`
+    : "";
+  $("saved").innerHTML = group("Folders", folders) + group("Sets", sets)
+    || (here ? '<p class="muted">This folder is empty.</p>' : "");
 }
 
 function openFolder(id) {
@@ -1928,57 +1944,8 @@ document.addEventListener("keydown", e => {
   else if (S.answered && e.key === "Enter" && document.activeElement?.id !== "nextBtn") next();
 });
 
-const guide = $("startGuide");
-const guideKey = "brevity-guide-seen";
-const guideSteps = [
-  ["Welcome to Brevity", "Connect Claude Code or ChatGPT via Codex under options → sign in, or choose a downloaded Ollama model when you create a set."],
-  ["Make a set", "Choose a course, exam, or topic. Paste your syllabus or upload materials, pick a difficulty, then check the topic list."],
-  ["Practice and see your progress", "Answer a question, read the explanation, and repeat. Activity shows how your accuracy and topic mastery are changing."]
-];
-let guideStep = 0;
-
-function renderGuide() {
-  const [title, description] = guideSteps[guideStep];
-  $("guideTitle").textContent = title;
-  $("guideText").textContent = description;
-  $("guideBack").hidden = guideStep === 0;
-  $("guideNext").textContent = guideStep === guideSteps.length - 1 ? "Create a set" : "Next";
-}
-
-function openGuide() {
-  guideStep = 0;
-  renderGuide();
-  guide.showModal();
-}
-
-guide.addEventListener("close", () => {
-  try { localStorage.setItem(guideKey, "yes"); } catch {}
-});
-$("openGuide").onclick = () => {
-  $("about").close();
-  openGuide();
-};
-$("guideBack").onclick = () => {
-  if (guideStep > 0) guideStep--;
-  renderGuide();
-  if (guideStep === 0) $("guideNext").focus();
-};
-$("guideNext").onclick = () => {
-  if (guideStep === guideSteps.length - 1) {
-    guide.close();
-    edit();
-  } else {
-    guideStep++;
-    renderGuide();
-  }
-};
-
-
 renderSaved();
 renderActivity();
-try {
-  if (localStorage.getItem(guideKey) !== "yes") openGuide();
-} catch {}
 </script>
 </body>
 </html>

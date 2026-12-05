@@ -16,7 +16,7 @@ Brevity is for students who have class materials and want extra practice before 
 
 ![Brevity's sets sidebar and activity graph, showing topic mastery and daily accuracy with sample data](docs/brevity-screenshot.jpg)
 
-The macOS and Windows downloads run a local server and open the browser for you. A short first-run guide shows you how to connect an AI, create a set, and practice. You can reopen it from **? → start guide**.
+The macOS and Windows downloads run a local server and open the browser for you. Open **? → suggested workflow** to see how to connect an AI, create a set, and start practicing.
 
 ## Download and open on a Mac
 
