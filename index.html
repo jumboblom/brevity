@@ -130,6 +130,8 @@ main { width: 100%; text-transform: lowercase; }
 #saved .selected-set { background: var(--selection); }
 #saved .saved { width: 100%; padding: 4px; }
 #connectionsDialog p { margin: 7px 0; }
+#startGuide p { margin: 0 0 12px; }
+#startGuide .row { margin-top: 10px; }
 #connectionsDialog hr { margin: 12px 0; }
 @media (max-width: 500px) {
   body { padding-left: 8px; padding-right: 8px; }
@@ -352,7 +354,10 @@ td.n, th.n { text-align: right; }
         </ul>
       </section>
     </div>
-    <form method="dialog"><button autofocus>Close</button></form>
+    <form method="dialog" class="row">
+      <button autofocus>Close</button>
+      <button id="openGuide" type="button">Start guide</button>
+    </form>
   </dialog>
   <script>
   applyTheme();
@@ -557,6 +562,15 @@ Use clear plain-text headings and reference the source filename and page or slid
 
 </div>
 </div>
+<dialog id="startGuide" aria-labelledby="guideTitle" aria-describedby="guideText">
+  <h2 id="guideTitle">Welcome to Brevity</h2>
+  <p id="guideText"></p>
+  <div class="row">
+    <button id="guideBack" type="button" hidden>Back</button>
+    <button id="guideNext" type="button" autofocus>Next</button>
+    <form method="dialog"><button>Skip guide</button></form>
+  </div>
+</dialog>
 <dialog id="connectionsDialog" aria-labelledby="connectionsTitle">
   <h2 id="connectionsTitle">Sign in</h2>
   <p>Connect an AI on this computer. Sign-in opens in the provider’s browser window.</p>
@@ -1914,8 +1928,57 @@ document.addEventListener("keydown", e => {
   else if (S.answered && e.key === "Enter" && document.activeElement?.id !== "nextBtn") next();
 });
 
+const guide = $("startGuide");
+const guideKey = "brevity-guide-seen";
+const guideSteps = [
+  ["Welcome to Brevity", "Connect Claude Code or ChatGPT via Codex under options → sign in, or choose a downloaded Ollama model when you create a set."],
+  ["Make a set", "Choose a course, exam, or topic. Paste your syllabus or upload materials, pick a difficulty, then check the topic list."],
+  ["Practice and see your progress", "Answer a question, read the explanation, and repeat. Activity shows how your accuracy and topic mastery are changing."]
+];
+let guideStep = 0;
+
+function renderGuide() {
+  const [title, description] = guideSteps[guideStep];
+  $("guideTitle").textContent = title;
+  $("guideText").textContent = description;
+  $("guideBack").hidden = guideStep === 0;
+  $("guideNext").textContent = guideStep === guideSteps.length - 1 ? "Create a set" : "Next";
+}
+
+function openGuide() {
+  guideStep = 0;
+  renderGuide();
+  guide.showModal();
+}
+
+guide.addEventListener("close", () => {
+  try { localStorage.setItem(guideKey, "yes"); } catch {}
+});
+$("openGuide").onclick = () => {
+  $("about").close();
+  openGuide();
+};
+$("guideBack").onclick = () => {
+  if (guideStep > 0) guideStep--;
+  renderGuide();
+  if (guideStep === 0) $("guideNext").focus();
+};
+$("guideNext").onclick = () => {
+  if (guideStep === guideSteps.length - 1) {
+    guide.close();
+    edit();
+  } else {
+    guideStep++;
+    renderGuide();
+  }
+};
+
+
 renderSaved();
 renderActivity();
+try {
+  if (localStorage.getItem(guideKey) !== "yes") openGuide();
+} catch {}
 </script>
 </body>
 </html>

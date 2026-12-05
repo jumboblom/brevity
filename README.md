@@ -1,6 +1,22 @@
 # Brevity
 
-Brevity is a browser-based study app. The macOS and Windows downloads run a local server and open the browser for you.
+<img src="docs/brevity-banner.jpg" alt="A small diagonal dumbbell beside three blue study cards" width="720">
+
+Brevity turns your notes, syllabus, and other course materials into practice questions you can answer in your browser.
+
+## Why I made it
+
+I wanted to put in what I was studying, answer one question at a time, and keep going until I felt ready to stop. I also wanted to see which topics I kept missing and whether I was getting better over time.
+
+## Who it's for
+
+Brevity is for students who have class materials and want extra practice before an exam. You can start with a whole course or just one topic. It’s especially useful when you want to practice the kinds of questions your professor asks or spend more time on topics you keep missing.
+
+## What it looks like
+
+![Brevity's sets sidebar and activity graph, showing topic mastery and daily accuracy with sample data](docs/brevity-screenshot.jpg)
+
+The app runs locally and opens in your browser. A short first-run guide shows you how to connect an AI, create a set, and practice. You can reopen it from **? → start guide**.
 
 ## Download and open on a Mac
 
