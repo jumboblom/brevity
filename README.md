@@ -1,0 +1,56 @@
+# Brevity
+
+Brevity is a browser-based study app. The macOS and Windows downloads run a local server and open the browser for you.
+
+## Download and open on a Mac
+
+1. Download and unzip the Apple silicon build from your release.
+2. Open **Brevity.app**. The app opens its local page in your default browser.
+3. Create or edit a set and choose a **question source**.
+
+The included build is ad hoc signed and has not been notarized by Apple. macOS may block a downloaded copy. The source version is available if the app cannot be opened.
+
+## Download and open on Windows
+
+1. Download the portable ZIP for **x64** (most Intel and AMD PCs) or **ARM64** (Windows on ARM).
+2. Extract the entire ZIP, open the Brevity folder, and double-click **Start Brevity.cmd**. The included Python runtime starts Brevity and opens your browser. Keep the Brevity console open while you use it.
+3. Create or edit a set and choose a **question source**. Brevity itself does not require a sign-in. Claude Code uses its own sign-in, local Ollama needs no account, and ChatGPT questions can be imported manually.
+
+This is a portable release. It does not install Claude Code, Ollama, or Poppler.
+
+## Connect a question source
+
+- Open **options → sign in** to connect your local AI. Existing sets choose their source in **edit set**.
+- **ChatGPT via Codex:** Install the official Codex CLI or ChatGPT app with Codex CLI available. In Brevity, choose **sign in with ChatGPT** to launch the official Codex sign-in. Once connected, select **Codex (ChatGPT)** as the question source.
+- **Claude Code:** Install the official Claude Code CLI and sign in using its own flow. Brevity uses that local CLI and does not collect your password or token. Your study prompt and extracted material excerpts are sent to Claude for generation. Check Anthropic's current terms before distributing any Claude Code integration.
+- **Local Ollama:** Install and open Ollama, then download a text generation model. Select **local Ollama** in **edit set**, click **refresh models**, and pick a downloaded model. Brevity connects to Ollama only at 127.0.0.1:11434 and excludes cloud models. Speed and quality depend on the model and hardware.
+- **Existing imported sets:** Select **import questions**, open the set, and copy the quiz prompt into ChatGPT or another chat app. Attach the materials to that chat if desired. Paste its JSON response back into Brevity and import it. Imported questions are saved in the browser. This mode does not make an AI request from Brevity.
+
+## Run from source
+
+Requires Python 3.10 or newer. No Python packages are needed to run the server.
+
+    python3 server.py
+
+Open http://127.0.0.1:8780/. Use the address printed in the terminal if that port was already occupied. For PDF text extraction install Poppler (pdftotext). Brevity reads Word (.docx) text on Windows. Convert RTF to TXT on Windows before uploading.
+
+Sets, import banks, and progress are stored in your browser for the local URL. Original uploads and extracted text are kept in ~/.practice/materials. A new browser or localhost port has separate browser storage. The optional reference figure feature searches Wikimedia Commons when opened.
+
+## Build an Apple silicon release
+
+From this folder on an Apple silicon Mac with Python 3.12 installed:
+
+    python3.12 -m venv .venv
+    .venv/bin/pip install pyinstaller==6.16.0
+    .venv/bin/pyinstaller --noconfirm --windowed --name Brevity --target-architecture arm64 --osx-bundle-identifier app.brevity.local --add-data "index.html:." --add-data "assets:assets" desktop.py
+    ditto -c -k --sequesterRsrc --keepParent dist/Brevity.app Brevity-macOS-arm64.zip
+
+Third-party renderer licenses are included under assets/.
+
+## Build Windows releases
+
+From the source folder with Python installed, run **python build_windows.py amd64** or **python build_windows.py arm64**. The script downloads and checks the official Windows runtime from Python.org and writes the ZIP to dist/.
+
+## Publish and update on GitHub
+
+Extract the source ZIP and keep the Brevity folder as your editable project. In GitHub Desktop, create a repository in that folder, commit the source, and choose Publish repository. For later changes, edit the same folder, run Brevity locally to preview, then commit and push. Attach the Mac and Windows ZIP files to Releases when you want users to download new builds.

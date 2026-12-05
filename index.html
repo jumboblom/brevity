@@ -1,0 +1,1889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>brevity</title>
+<script>
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+let themeOverride;
+try {
+  themeOverride = localStorage.getItem("practice-theme");
+} catch {}
+function applyTheme() {
+  const dark = themeOverride === "dark" || (themeOverride !== "light" && systemTheme.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const button = document.getElementById("darkMode");
+  if (button) button.textContent = dark ? "Light mode" : "Dark mode";
+}
+applyTheme();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --background: #fff;
+  --selection: #f1f1f1;
+  --text: #000;
+  --link: #0000ee;
+  --line: #999;
+  --muted: #444;
+  --correct: #006b00;
+  --wrong: #a00000;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #151515;
+  --selection: #292929;
+  --text: #ededed;
+  --link: #9cbcff;
+  --line: #767676;
+  --muted: #bcbcbc;
+  --correct: #91e091;
+  --wrong: #ff9999;
+}
+body {
+  margin: 0;
+  padding: 20px 16px 40px;
+  background: var(--background);
+  color: var(--text);
+  font: 16px/1.4 "Times New Roman", Times, serif;
+}
+main { width: 100%; text-transform: lowercase; }
+.app-layout {
+  --sets-min: 132px;
+  --sets-max: min(48vw, 480px);
+  --sets-ideal: clamp(11rem, 22vw, 18rem);
+  display: grid;
+  position: relative;
+  grid-template-columns: clamp(var(--sets-min), var(--sets-width, var(--sets-ideal)), var(--sets-max)) 14px minmax(0, 1fr);
+}
+.app-layout.sets-collapsed { grid-template-columns: minmax(0, 1fr); }
+.sets-collapsed .sets-sidebar, .sets-collapsed .sets-divider { display: none; }
+#toggleSets {
+  position: absolute;
+  z-index: 2;
+  inset: 24px auto auto 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  line-height: 1;
+}
+.sets-collapsed .workspace { margin-top: 22px; }
+.sets-divider {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+  height: max(36px, calc(100dvh - 70px));
+  margin-top: 24px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sets-divider::before {
+  content: "";
+  display: block;
+  height: 100%;
+  width: 1px;
+  margin: 0 auto;
+  background: var(--line);
+}
+.sets-divider:hover::before, .sets-divider:focus-visible::before, .sets-divider.dragging::before { width: 2px; background: var(--link); }
+.sets-sidebar { position: sticky; top: 8px; align-self: start; min-width: 0; max-height: calc(100dvh - 70px); overflow-y: auto; padding: 0 4px 10px 0; }
+.sets-sidebar h1 { text-align: left; font-size: 1.4rem; margin-bottom: 8px; padding-inline-start: 30px; }
+#setupActions { justify-content: start; margin-bottom: 8px; gap: 4px; }
+#setupActions button { padding: 2px 5px; }
+.workspace { box-sizing: border-box; min-width: 0; width: 100%; max-width: 780px; padding: 0 clamp(2px, 1.2vw, 14px); justify-self: center; }
+.activity-graph { margin: 0; }
+.activity-graph figcaption { margin-bottom: 6px; }
+.activity-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.activity-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin-inline-end: 4px;
+  background: var(--good);
+}
+.activity-legend .missed::before { background: var(--wrong); }
+.activity-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.activity-axis, .activity-days { height: clamp(124px, 29vh, 240px); }
+.activity-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; padding-right: 3px; font-size: 0.85em; line-height: 1; }
+.activity-days {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: clamp(1px, 0.6vw, 6px);
+  align-items: end;
+  padding: 0 clamp(2px, 0.5vw, 6px);
+  border: 1px solid var(--line);
+  border-right: 0;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
+}
+.activity-day { height: 100%; display: flex; flex-direction: column; justify-content: end; }
+.activity-day .correct { height: var(--correct-share); background: var(--good); }
+.activity-day .missed { height: var(--missed-share); background: var(--wrong); }
+.activity-dates { grid-column: 2; display: flex; justify-content: space-between; gap: 2px; font-size: 0.85em; }
+.workspace section { overflow-wrap: anywhere; }
+#saved .selected-set { background: var(--selection); }
+#saved .saved { width: 100%; padding: 4px; }
+#connectionsDialog p { margin: 7px 0; }
+#connectionsDialog hr { margin: 12px 0; }
+@media (max-width: 500px) {
+  body { padding-left: 8px; padding-right: 8px; }
+  .app-layout { --sets-min: 84px; --sets-ideal: 31vw; }
+  .sets-divider { margin-top: 24px; }
+  .sets-sidebar { padding-right: 4px; }
+  .sets-sidebar h1 { font-size: 1.15rem; }
+  #saved .set-meta { font-size: 0.75em; }
+  #setDates { font-size: 0.8em; }
+  .workspace h1 { font-size: 1.35rem; }
+}
+button, select { text-transform: inherit; }
+input::placeholder, textarea::placeholder { text-transform: lowercase; }
+#courseTitle, #pCourse, #setsTitle.folder-title, #folderName, #folderParent option, #setFolder option, #folderPath button, #saved b, #topicProgress b, #topicName, #sumTopics td:first-child,
+#filesList, .topic, .q, .choice .k + span, .explain { text-transform: none; }
+.explain > b { text-transform: lowercase; }
+.explanation-key { text-decoration: underline; text-underline-offset: 0.15em; }
+.explain ul { margin: 4px 0 0; padding-left: 1.3em; }
+h1 { margin: 0 0 18px; text-align: center; overflow-wrap: anywhere; }
+h2 { margin: 24px 0 8px; }
+section { margin-top: 24px; }
+
+#folderPath { margin: 0 0 10px; text-align: center; }
+#folderPath button { padding: 2px 6px; }
+#folderDialog input, #folderDialog select { display: block; width: 100%; }
+#folderDialog .row { margin-top: 14px; }
+.folder-row { font-weight: bold; margin-bottom: 8px; }
+[draggable="true"] { cursor: grab; }
+.drop-target { outline: 1px dashed var(--link); outline-offset: 2px; }
+.topic-heading { margin-top: 24px; justify-content: space-between; }
+.topic-heading h2 { margin: 0; }
+#topicTools label { margin: 0; }
+#topicTools input { width: auto; flex: 1 1 10em; }
+#topicTools { margin-top: 8px; }
+#topicHistory { margin-top: 8px; }
+#pCourse {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#topicMessage:empty { display: none; }
+.topic-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+#setDates { text-align: center; margin: 0 0 14px; }
+#setDates div + div { margin-top: 3px; }
+#courseForm { max-width: 32rem; margin: 0 auto; }
+#courseForm > .row, #details > .row, #summary > .row { justify-content: center; }
+#courseForm > .row { margin-top: 20px; }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  border: 0;
+  padding: 3px 0;
+  color: var(--text);
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}
+.brand:hover { text-decoration: underline; }
+.dumbbell {
+  transform: rotate(-45deg);
+  display: inline-block;
+  width: 20px;
+  height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 20px 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 2px center / 4px 12px no-repeat,
+    linear-gradient(currentColor, currentColor) 14px center / 4px 12px no-repeat,
+    linear-gradient(currentColor, currentColor) left center / 3px 8px no-repeat,
+    linear-gradient(currentColor, currentColor) right center / 3px 8px no-repeat;
+}
+.header-actions { display: flex; align-items: baseline; gap: 14px; }
+.header-options { position: relative; }
+.header-options summary { cursor: pointer; color: var(--link); text-decoration: underline; }
+.options-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 1;
+  min-width: 10rem;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--background);
+}
+.options-panel button { display: block; width: 100%; text-align: left; }
+.options-panel button + button { margin-top: 6px; }
+dialog { max-width: min(23rem, calc(100% - 64px)); border: 1px solid var(--line); background: var(--background); color: var(--text); }
+dialog h2 { margin: 0 0 8px; }
+#about {
+  box-sizing: border-box;
+  width: min(44rem, var(--about-width, calc(100% - 20px)));
+  max-width: none;
+  max-height: var(--about-height, calc(100dvh - 20px));
+  padding: 0.85em;
+  overflow: hidden;
+  font-size: var(--about-font, 1rem);
+  line-height: 1.3;
+}
+#about h2 { margin: 0 0 0.45em; font-size: 1.4em; }
+#about h3 { margin: 0 0 0.35em; font-size: 1em; }
+#about ul, #about ol { margin: 0; padding-left: 1.35em; }
+#about li + li { margin-top: 0.2em; }
+#about form { margin-top: 0.7em; }
+#about button { font-size: 1em; padding: 0.2em 0.5em; }
+.about-sections section { margin: 0; min-width: 0; }
+.about-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18em), 1fr));
+  gap: 0.75em 1em;
+}
+body:has(#about[open]) { overflow: hidden; }
+.theme-controls { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.course-materials { border: 1px solid var(--line); margin: 16px 0 0; min-inline-size: 0; padding: 0 10px 10px; }
+.study-prompt { margin: 8px 0 0; }
+.study-prompt summary { cursor: pointer; color: var(--link); text-decoration: underline; }
+.study-prompt textarea { min-height: 9em; }
+.study-prompt p { margin: 8px 0; }
+.course-materials legend { padding: 0 4px; }
+.course-materials ul:empty, #uploadStatus:empty { display: none; }
+label { display: block; margin: 16px 0 5px; }
+input, textarea, select, button { max-width: 100%; }
+input:not([type="file"]), textarea, select, button { padding: 4px 8px; }
+input:not([type="file"]), textarea { box-sizing: border-box; width: 100%; max-width: 32rem; }
+textarea { min-height: 6rem; }
+.row, .bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+.bar { border-bottom: 1px solid var(--line); padding: 0 0 10px; }
+.bar .spacer { flex: 1; }
+.list > * { margin: 8px 0; }
+#saved { width: 100%; overflow-wrap: anywhere; }
+.saved { display: block; }
+.saved .muted { margin-left: 8px; }
+button.saved {
+  font: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+button.saved { text-decoration: none; }
+button.saved b { text-decoration: underline; }
+button.saved .set-meta { display: block; margin: 0; color: var(--muted); font-size: 0.875em; }
+.muted, .topic { color: var(--muted); }
+.topic { display: block; margin-top: 18px; }
+.q, .explain, #uploadStatus { white-space: pre-wrap; }
+.choice {
+  display: block;
+  width: fit-content;
+  margin: 0 0 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.choice .k::after { content: ". "; }
+.choice.right, .explain .good { color: var(--correct); }
+.choice.wrong, .explain .bad, .err { color: var(--wrong); }
+.explain { margin: 16px 0 12px; }
+.chemical-structure, .math-block { display: block; max-width: 100%; overflow-x: auto; }
+.chemical-structure svg { display: block; max-width: 100%; max-height: 150px; width: auto; height: auto; background: #fff; }
+#after .chemical-structure svg { max-height: 180px; }
+.reference-figure { margin: 8px 0 12px; }
+.reference-figure summary { width: fit-content; cursor: pointer; color: var(--link); text-decoration: underline; }
+.reference-figure figure { margin: 8px 0 0; }
+.reference-figure img { display: block; max-width: min(100%, 26rem); max-height: 15rem; object-fit: contain; background: #fff; }
+.reference-figure figcaption { margin-top: 4px; }
+.wait, .err { margin: 16px 0; }
+.wait { text-align: center; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+td.n, th.n { text-align: right; }
+.big { font-weight: bold; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="theme-controls">
+    <button class="brand" id="logoHome" type="button" aria-label="Brevity home"><span class="dumbbell" aria-hidden="true"></span>Brevity</button>
+    <div class="header-actions">
+      <details id="options" class="header-options">
+        <summary>Options</summary>
+        <div class="options-panel">
+          <button id="darkMode" type="button">Dark mode</button>
+          <button id="wordingStyle" type="button">Wording: regular</button>
+          <button id="questionOrder" type="button">Question order: random</button>
+          <button id="signIn" type="button" aria-haspopup="dialog">Sign in</button>
+        </div>
+      </details>
+      <button id="openAbout" type="button" aria-label="About Brevity" aria-haspopup="dialog">?</button>
+    </div>
+  </div>
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">About Brevity</h2>
+    <div class="about-sections">
+      <section aria-labelledby="workflowTitle">
+        <h3 id="workflowTitle">Suggested workflow</h3>
+        <ol>
+          <li>Create a set. Paste topics or upload your materials.</li>
+          <li>Copy a prompt to capture exam wording or combine files into one upload.</li>
+          <li>Check topic progress. Add missing topics and pause anything outside your exam scope.</li>
+          <li>Practice sequentially for a first pass. Switch to lowest retrievability to revisit weaker topics.</li>
+        </ol>
+      </section>
+      <section aria-labelledby="featuresTitle">
+        <h3 id="featuresTitle">Features</h3>
+        <ul>
+          <li><b>Question sources:</b> Connect Claude Code or ChatGPT through Codex in options → sign in. Use local Ollama without an account.</li>
+          <li><b>Sets:</b> Choose a difficulty, use folders, and see creation and last-opened dates.</li>
+          <li><b>Practice:</b> One question at a time, with equations, reaction diagrams, and sourced figures when available.</li>
+          <li><b>Mastery:</b> Edit topics with undo and redo. Click the set name to go back. Stop anytime or pass three checks per active topic.</li>
+          <li><b>Options:</b> Light or dark, regular or bullet-point wording, and three question orders.</li>
+          <li>Click the Brevity logo to return to your sets.</li>
+        </ul>
+      </section>
+    </div>
+    <form method="dialog"><button autofocus>Close</button></form>
+  </dialog>
+  <script>
+  applyTheme();
+  systemTheme.addEventListener("change", applyTheme);
+  const aboutDialog = document.getElementById("about");
+  function fitAbout() {
+    if (!aboutDialog.open) return;
+    const viewport = window.visualViewport;
+    aboutDialog.style.setProperty("--about-width", Math.max(1, (viewport?.width ?? window.innerWidth) - 20) + "px");
+    aboutDialog.style.setProperty("--about-height", Math.max(1, (viewport?.height ?? window.innerHeight) - 20) + "px");
+    const base = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const fits = size => {
+      aboutDialog.style.setProperty("--about-font", size + "px");
+      return aboutDialog.scrollHeight <= aboutDialog.clientHeight && aboutDialog.scrollWidth <= aboutDialog.clientWidth;
+    };
+    if (!fits(base)) {
+      let low = 1, high = base;
+      for (let i = 0; i < 10; i++) {
+        const mid = (low + high) / 2;
+        if (fits(mid)) low = mid;
+        else high = mid;
+      }
+      fits(low);
+    }
+    aboutDialog.scrollTop = 0;
+  }
+  document.getElementById("openAbout").addEventListener("click", () => {
+    aboutDialog.showModal();
+    fitAbout();
+  });
+  window.addEventListener("resize", fitAbout);
+  window.visualViewport?.addEventListener("resize", fitAbout);
+  document.getElementById("darkMode").addEventListener("click", () => {
+    themeOverride = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme();
+    try {
+      localStorage.setItem("practice-theme", themeOverride);
+    } catch {}
+  });
+  </script>
+
+<div class="app-layout" id="appLayout">
+<button id="toggleSets" type="button" aria-controls="setup" aria-expanded="true" aria-label="Hide sets" title="Hide sets"><span aria-hidden="true">▾</span></button>
+<section id="setup" class="sets-sidebar" aria-labelledby="setsTitle">
+  <h1 id="setsTitle">Sets</h1>
+  <nav id="folderPath" aria-label="Folder path" hidden></nav>
+  <div id="setupActions" class="row">
+    <button id="newCourse">New set</button>
+    <button id="newFolder" data-drop-kind="new-folder">New folder</button>
+    <button id="renameFolder" hidden>Rename or move folder</button>
+  </div>
+  <div id="saved" class="list"></div>
+  <p id="folderNotice" class="muted" role="status"></p>
+</section>
+<div class="sets-divider" id="setsDivider" role="separator" tabindex="0" aria-label="Sets sidebar width"
+  aria-controls="setup" aria-orientation="vertical"></div>
+<div class="workspace">
+<section id="dashboard" aria-labelledby="activityTitle">
+  <h1 id="activityTitle">Practice activity</h1>
+  <figure class="activity-graph">
+    <figcaption class="muted">Answers per day · last 14 days</figcaption>
+    <div class="activity-legend"><span>Correct</span><span class="missed">Missed</span></div>
+    <div id="activityPlot" class="activity-plot"></div>
+    <p id="activityEmpty" class="muted" hidden>New answers will appear here.</p>
+  </figure>
+</section>
+<section id="editor" class="hidden">
+  <h1 id="editorTitle">New set</h1>
+  <form id="courseForm">
+  <label for="course">Set name</label>
+  <input id="course" required maxlength="200" placeholder="e.g., World History or Midterm 1">
+  <label for="setFolder">Folder</label>
+  <select id="setFolder"></select>
+  <fieldset class="course-materials">
+    <legend>Topics or syllabus <span class="muted">(optional)</span></legend>
+    <label for="topics">Paste topics or syllabus text</label>
+    <textarea id="topics" placeholder="Paste a topic list or syllabus here"></textarea>
+    <details class="study-prompt">
+      <summary>Get prompt</summary>
+      <p>Paste this prompt into your AI chat, attach your study materials, then paste the reply into the box above.</p>
+      <textarea id="studyPrompt" aria-label="Prompt for organizing study materials" readonly>Turn the materials I provide into a plain-text brief I can paste into Brevity. Brevity uses it to identify study topics and write new multiple-choice practice questions.
+
+Use these headings:
+Set: [course, exam, or subject name, if known]
+Scope: [what to study and any explicit exam exclusions, if known]
+
+Topics:
+- [One specific topic]: [what I should know or be able to do]
+
+Exam question style:
+- Question types: [what the examples ask students to do, such as predict an outcome, interpret a graph, choose a mechanism, or apply a rule to a case]
+- Wording: [recurring stem or lead-in patterns, command verbs, how much context is given, and terminology the professor uses]
+- Structure: [how questions present scenarios, data, calculations, diagrams, or linked steps, and how answer options are structured when visible]
+- Reusable templates: [short question patterns with placeholders, such as “Given [scenario], which [outcome] is most likely?” Generalize the wording and use new examples instead of reproducing complete questions.]
+- Evidence: [which materials show the style, and any aspects the materials don’t establish]
+
+List every distinct testable topic supported by the materials. Merge duplicates and keep the course’s terminology. Include important formulas, exceptions, procedures, comparisons, and what students must be able to do with them. Use the professor’s exams, quizzes, and practice questions as the strongest evidence for question style. If the materials contain no sample questions, say that the professor’s wording is unknown. Report question style separately from the topic list. Do not assign a difficulty level, invent patterns, or include actual quiz questions or answer keys.
+
+Return only the brief, without a code fence. If I haven’t included any materials yet, ask me to paste or attach them.</textarea>
+      <div class="row">
+        <button data-copy-prompt="studyPrompt" type="button">Copy prompt</button>
+        <span class="muted" role="status"></span>
+      </div>
+    </details>
+    <details class="study-prompt">
+      <summary>Get prompt to combine materials</summary>
+      <p>Use this prompt with your files. Upload the resulting .txt file below.</p>
+      <textarea id="combinePrompt" aria-label="Prompt for combining materials into one file" readonly>Combine the materials I attach into one UTF-8 plain-text study file named brevity-materials.txt. I will upload the file to Brevity to generate practice questions. If you can create a downloadable file, return it. Otherwise, return the complete text so I can save it as a .txt file.
+
+Organize it by topic and subtopic in a logical study order. Merge true duplicates without dropping unique details. Keep definitions, relationships, formulas and units, procedures, exceptions, and worked reasoning. Summarize what each useful table, graph, or diagram shows, preserving labels, values, or trends needed to interpret it. Keep the professor’s terminology and any stated exam scope or exclusions.
+
+Include a separate Exam question style section. If the files include exams, quizzes, or practice questions, describe recurring stem patterns, command verbs, question types, and answer-choice structure. Use short reusable wording templates with placeholders. Identify which files show those patterns. If there are no examples, say the exam wording is unknown.
+
+Use clear plain-text headings and reference the source filename and page or slide number when available. Flag conflicting or unreadable material instead of filling gaps. Keep all substantive topics and do not invent facts or quiz questions. If any materials are missing, state which ones you could not use in the file. If I have not attached anything yet, ask me for the files.</textarea>
+      <div class="row">
+        <button data-copy-prompt="combinePrompt" type="button">Copy prompt</button>
+        <span class="muted" role="status"></span>
+      </div>
+    </details>
+    <label for="files">Upload materials</label>
+    <input id="files" type="file" multiple accept=".pdf,.docx,.rtf,.txt,.md,.csv,.tsv,.json,.log,.xml,.html">
+    <ul id="filesList"></ul>
+    <p class="muted" id="uploadStatus" role="status"></p>
+  </fieldset>
+  <label for="aiProvider">Question source</label>
+  <select id="aiProvider">
+    <option value="claude">Claude Code</option>
+    <option value="codex">Codex (ChatGPT)</option>
+    <option value="ollama">Local Ollama</option>
+    <option id="legacyImportOption" value="import" hidden>Imported questions</option>
+  </select>
+  <div id="ollamaSettings" hidden>
+    <label for="ollamaModel">Local model</label>
+    <select id="ollamaModel"></select>
+    <button id="refreshOllama" type="button">Refresh models</button>
+    <p id="ollamaStatus" class="muted" role="status"></p>
+  </div>
+  <label for="level">Difficulty</label>
+  <select id="level"><option value="exam">Exam level</option><option value="intro">Easier</option><option value="hard">Harder than the exam</option></select>
+  <div class="row"><button class="primary" id="saveCourse" type="submit">Save set</button><button id="backCourses" type="button">Back</button></div>
+  </form>
+</section>
+<section id="details" class="hidden">
+  <h1 id="courseTitle"></h1>
+  <div id="setDates" class="muted">
+    <div>Created: <time id="setCreated"></time></div>
+    <div>Last opened: <time id="setOpened"></time></div>
+  </div>
+  <div class="row"><button class="primary" id="startPractice">Practice</button><button id="editCourse">Edit set</button><button id="deleteSet" type="button">Delete set</button><button id="allCourses">Back</button></div>
+  <p id="deleteStatus" class="err" role="status" hidden></p>
+  <details id="questionImport" class="study-prompt" hidden>
+    <summary>Import questions from a chat app</summary>
+    <p>Copy the prompt into ChatGPT or another chat app, attach your materials there, then paste the JSON reply below.</p>
+    <button id="copyQuizPrompt" type="button">Copy quiz prompt</button>
+    <textarea id="quizPrompt" aria-label="Quiz prompt" readonly hidden></textarea>
+    <form id="importForm">
+      <label for="quizJSON">Questions (JSON)</label>
+      <textarea id="quizJSON" required spellcheck="false"></textarea>
+      <div class="row"><button type="submit">Import questions</button><span id="importStatus" class="muted" role="status"></span></div>
+    </form>
+  </details>
+  <div class="row topic-heading"><h2>Topic progress</h2><button id="editTopics" type="button" aria-expanded="false" aria-controls="topicTools">Edit topics</button></div>
+  <form id="topicTools" class="hidden">
+    <div class="row">
+      <label for="topicName">Topic name</label>
+      <input id="topicName" required maxlength="200">
+      <button type="submit">Add topic</button>
+    </div>
+    <div id="topicHistory" class="row">
+      <button id="undoTopics" type="button">Undo</button>
+      <button id="redoTopics" type="button">Redo</button>
+      <button id="restoreTopics" type="button">Restore original topics</button>
+    </div>
+    <p id="topicMessage" class="muted" role="status"></p>
+  </form>
+  <p class="muted" id="analysisStatus" role="status"></p>
+  <div id="topicProgress" class="list"></div>
+</section>
+
+<!-- Practice -->
+<section id="practice" class="hidden">
+  <div class="bar">
+    <button id="pCourse" type="button" title="Back to set"></button><span class="spacer"></span>
+    <span><b id="sRight">0</b>/<b id="sDone">0</b></span>
+    <span id="masteryProgress"></span>
+    <button id="stop">Stop</button>
+  </div>
+  <div id="card"></div>
+</section>
+
+<!-- Summary -->
+<section id="summary" class="hidden">
+  <h1 id="summaryTitle">Practice results</h1>
+  <div class="row"><div class="big" id="sumPct"></div><div class="muted" id="sumLine"></div></div>
+  <h2>By topic</h2>
+  <table><thead><tr><th>Topic</th><th class="n">This session</th><th class="n">All time</th></tr></thead><tbody id="sumTopics"></tbody></table>
+  <div class="row" style="margin-top:20px"><button class="primary" id="again">Keep practicing</button><button id="home">Topic progress</button></div>
+</section>
+
+</div>
+</div>
+<dialog id="connectionsDialog" aria-labelledby="connectionsTitle">
+  <h2 id="connectionsTitle">Sign in</h2>
+  <p>Connect an AI on this computer. Sign-in opens in the provider’s browser window.</p>
+  <div>
+    <b>Claude Code</b>
+    <p id="claudeConnection" class="muted" role="status"></p>
+    <button id="connectClaude" type="button">Sign in to Claude Code</button>
+    <button id="useClaude" type="button" hidden>Use for new sets</button>
+  </div>
+  <hr>
+  <div>
+    <b>ChatGPT (via Codex)</b>
+    <p id="codexConnection" class="muted" role="status"></p>
+    <button id="connectCodex" type="button">Sign in with ChatGPT</button>
+    <button id="useCodex" type="button" hidden>Use for new sets</button>
+  </div>
+  <hr>
+  <p>Local Ollama needs no sign-in. Select it under <b>question source</b> when editing a set.</p>
+  <p id="connectionNotice" class="muted" role="status"></p>
+  <div class="row">
+    <form method="dialog"><button>Close</button></form>
+    <button id="refreshConnections" type="button">Refresh status</button>
+  </div>
+</dialog>
+<dialog id="folderDialog" aria-labelledby="folderDialogTitle">
+  <form id="folderForm">
+    <h2 id="folderDialogTitle">New folder</h2>
+    <label for="folderName">Folder name</label>
+    <input id="folderName" required maxlength="100" autofocus>
+    <label for="folderParent">Location</label>
+    <select id="folderParent"></select>
+    <div class="row"><button type="submit">Save folder</button><button id="cancelFolder" type="button">Cancel</button></div>
+  </form>
+</dialog>
+</main>
+<script src="/assets/notation.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let wordingStyle = "regular";
+try {
+  if (localStorage.getItem("requiz-explanation-style") === "brevity") wordingStyle = "brevity";
+} catch {}
+function renderWordingStyle() {
+  const button = $("wordingStyle");
+  const nextStyle = wordingStyle === "regular" ? "brevity" : "regular";
+  button.textContent = `Wording: ${wordingStyle}`;
+  button.setAttribute("aria-label", `Wording style: ${wordingStyle}. Switch to ${nextStyle}.`);
+  button.title = `Switch wording to ${nextStyle}`;
+}
+$("wordingStyle").onclick = () => {
+  wordingStyle = wordingStyle === "regular" ? "brevity" : "regular";
+  try {
+    localStorage.setItem("requiz-explanation-style", wordingStyle);
+  } catch {}
+  renderWordingStyle();
+  if (S && !S.loading) prefetch(S);
+};
+renderWordingStyle();
+const questionOrders = ["random", "sequential", "lowest retrievability"];
+let questionOrder = "random";
+try {
+  const savedOrder = localStorage.getItem("brevity-question-order");
+  if (questionOrders.includes(savedOrder)) questionOrder = savedOrder;
+} catch {}
+function nextQuestionOrder() {
+  return questionOrders[(questionOrders.indexOf(questionOrder) + 1) % questionOrders.length];
+}
+function renderQuestionOrder() {
+  const button = $("questionOrder");
+  const nextOrder = nextQuestionOrder();
+  button.textContent = `Question order: ${questionOrder}`;
+  button.title = `Switch question order to ${nextOrder}`;
+  button.setAttribute("aria-label", `Question order: ${questionOrder}. Switch to ${nextOrder}.`);
+}
+$("questionOrder").onclick = () => {
+  questionOrder = nextQuestionOrder();
+  try { localStorage.setItem("brevity-question-order", questionOrder); } catch {}
+  renderQuestionOrder();
+  if (S && !S.loading) prefetch(S);
+};
+renderQuestionOrder();
+const optionsMenu = $("options");
+document.addEventListener("click", e => {
+  if (optionsMenu.open && !optionsMenu.contains(e.target)) optionsMenu.open = false;
+});
+optionsMenu.addEventListener("keydown", e => {
+  if (e.key === "Escape" && optionsMenu.open) {
+    optionsMenu.open = false;
+    optionsMenu.querySelector("summary").focus();
+  }
+});
+const sidebar = $("setup");
+const divider = $("setsDivider");
+const layout = $("appLayout");
+const sidebarKey = "brevity-sidebar";
+let sidebarPreference = { width: null, collapsed: false };
+try {
+  const previous = JSON.parse(localStorage.getItem(sidebarKey) || "null");
+  if (previous) {
+    sidebarPreference.width = typeof previous.width === "number" && previous.width > 0 ? previous.width : null;
+    sidebarPreference.collapsed = previous.collapsed === true;
+  }
+} catch {}
+
+function saveSidebarPreference() {
+  try { localStorage.setItem(sidebarKey, JSON.stringify(sidebarPreference)); } catch {}
+}
+
+function sidebarLimits() {
+  const minimum = window.matchMedia("(max-width: 500px)").matches ? 84 : 132;
+  return [minimum, Math.max(minimum, Math.min(480, Math.floor(window.innerWidth * 0.48)))];
+}
+
+function syncSidebarHandle() {
+  const [minimum, maximum] = sidebarLimits();
+  divider.setAttribute("aria-valuemin", String(minimum));
+  divider.setAttribute("aria-valuemax", String(maximum));
+  if (!sidebarPreference.collapsed) {
+    divider.setAttribute("aria-valuenow", String(Math.round(sidebar.getBoundingClientRect().width)));
+  }
+}
+
+function renderSidebar() {
+  if (sidebarPreference.width) layout.style.setProperty("--sets-width", sidebarPreference.width + "px");
+  layout.classList.toggle("sets-collapsed", sidebarPreference.collapsed);
+  const toggle = $("toggleSets");
+  const label = sidebarPreference.collapsed ? "Show sets" : "Hide sets";
+  toggle.firstElementChild.textContent = sidebarPreference.collapsed ? "▸" : "▾";
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  toggle.setAttribute("aria-expanded", String(!sidebarPreference.collapsed));
+  syncSidebarHandle();
+}
+
+function resizeSidebar(width) {
+  const [minimum, maximum] = sidebarLimits();
+  sidebarPreference.width = Math.min(maximum, Math.max(minimum, Math.round(width)));
+  renderSidebar();
+}
+
+$("toggleSets").onclick = () => {
+  sidebarPreference.collapsed = !sidebarPreference.collapsed;
+  renderSidebar();
+  saveSidebarPreference();
+};
+
+let resizing;
+divider.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || resizing) return;
+  e.preventDefault();
+  resizing = { id: e.pointerId, x: e.clientX, width: sidebar.getBoundingClientRect().width };
+  divider.setPointerCapture(e.pointerId);
+  divider.classList.add("dragging");
+});
+divider.addEventListener("pointermove", e => {
+  if (resizing?.id === e.pointerId) resizeSidebar(resizing.width + e.clientX - resizing.x);
+});
+function finishResize(e) {
+  if (resizing?.id !== e.pointerId) return;
+  resizing = null;
+  divider.classList.remove("dragging");
+  saveSidebarPreference();
+}
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) divider.addEventListener(event, finishResize);
+divider.addEventListener("keydown", e => {
+  const [minimum, maximum] = sidebarLimits();
+  const width = sidebar.getBoundingClientRect().width;
+  const steps = { ArrowLeft: width - 16, ArrowRight: width + 16, Home: minimum, End: maximum };
+  if (!Object.hasOwn(steps, e.key)) return;
+  e.preventDefault();
+  resizeSidebar(steps[e.key]);
+  saveSidebarPreference();
+});
+window.addEventListener("resize", syncSidebarHandle);
+renderSidebar();
+
+const KEYS = "ABCDEFGH";
+const CHECKS = 3;
+const PREFETCH_COUNT = 3;
+
+// ---------- storage
+const load = () => { try { return JSON.parse(localStorage.getItem("practice") || "{}"); } catch { return {}; } };
+let store = load();
+store.courses ||= [];
+store.folders ||= [];
+const save = () => localStorage.setItem("practice", JSON.stringify(store));
+
+// ---------- state
+let C = null;            // current course
+let S = null;            // current session
+
+const activityDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+function dayKey(date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function renderActivity(today = new Date()) {
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13 + index, 12);
+    const key = dayKey(date);
+    const scores = store.courses.reduce((total, set) => {
+      const entry = set.activity?.[key];
+      total.correct += entry?.correct || 0;
+      total.missed += entry?.missed || 0;
+      return total;
+    }, { correct: 0, missed: 0 });
+    return { label: activityDate.format(date), ...scores };
+  });
+  const maximum = Math.max(...days.map(day => day.correct + day.missed));
+  const step = Math.max(1, Math.ceil(maximum / 4));
+  const scale = step * 4;
+  $("activityEmpty").hidden = maximum > 0;
+  $("activityPlot").innerHTML = `
+    <div class="activity-axis" aria-hidden="true">${[4, 3, 2, 1, 0].map(mark => `<span>${mark * step}</span>`).join("")}</div>
+    <div class="activity-days">${days.map(day => {
+      const label = `${day.label}: ${day.correct} correct, ${day.missed} missed`;
+      return `<div class="activity-day" role="img" aria-label="${esc(label)}" title="${esc(label)}"
+        style="--correct-share:${day.correct / scale * 100}%;--missed-share:${day.missed / scale * 100}%">
+        <span class="missed"></span><span class="correct"></span></div>`;
+    }).join("")}</div>
+    <div class="activity-dates" aria-hidden="true"><span>${esc(days[0].label)}</span><span>Today</span></div>`;
+}
+
+function recordActivity(set, correct) {
+  const activity = set.activity ||= {};
+  const total = activity[dayKey(new Date())] ||= { correct: 0, missed: 0 };
+  total[correct ? "correct" : "missed"]++;
+}
+
+function show(id) {
+  $("dashboard").classList.toggle("hidden", id !== "setup");
+  if (id === "setup") renderActivity();
+  for (const screen of ["editor", "details", "practice", "summary"]) $(screen).classList.toggle("hidden", screen !== id);
+  renderSaved();
+  window.scrollTo(0, 0);
+}
+
+for (const button of document.querySelectorAll("[data-copy-prompt]")) {
+  button.onclick = async () => {
+    const prompt = $(button.dataset.copyPrompt);
+    const status = button.nextElementSibling;
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      status.textContent = "Copied.";
+    } catch {
+      prompt.focus();
+      prompt.select();
+      status.textContent = "Prompt selected. Use your device’s Copy command.";
+    }
+  };
+}
+
+let editing;
+let currentAnalysis;
+let currentFolder = null;
+let folderEdit = null;
+let draggedItem = null;
+let highlightedDrop = null;
+
+function courseHome() {
+  S = null;
+  C = null;
+  editing = null;
+  currentAnalysis = null;
+  show("setup");
+}
+
+const setDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function setDate(value, fallback) {
+  const date = new Date(value);
+  return Number.isFinite(value) && Number.isFinite(date.getTime())
+    ? { label: setDateFormat.format(date), iso: date.toISOString() }
+    : { label: fallback, iso: null };
+}
+
+function lastOpened(c) {
+  return setDate(c.lastOpenedAt, "Not yet recorded");
+}
+
+function renderDate(id, value) {
+  const time = $(id);
+  time.textContent = value.label;
+  if (value.iso) time.dateTime = value.iso;
+  else time.removeAttribute("datetime");
+}
+
+function folderById(id) {
+  return store.folders.find(folder => folder.id === id);
+}
+
+function folderChain(id) {
+  const chain = [];
+  const visited = new Set();
+  for (let folder = folderById(id); folder && !visited.has(folder.id); folder = folderById(folder.parentId)) {
+    chain.unshift(folder);
+    visited.add(folder.id);
+  }
+  return chain;
+}
+
+function folderOptions(selected, exclude) {
+  const choices = ['<option value="">sets (top level)</option>'];
+  for (const folder of store.folders) {
+    const chain = folderChain(folder.id);
+    if (chain.some(part => part.id === exclude)) continue;
+    const name = chain.map(part => part.name).join(" / ");
+    choices.push(`<option value="${esc(folder.id)}"${folder.id === selected ? " selected" : ""}>${esc(name)}</option>`);
+  }
+  return choices.join("");
+}
+
+function renderSaved() {
+  const here = folderById(currentFolder);
+  $("setsTitle").textContent = here?.name || "Sets";
+  $("setsTitle").classList.toggle("folder-title", Boolean(here));
+  $("renameFolder").hidden = !here;
+  const ancestors = folderChain(currentFolder).slice(0, -1);
+  $("folderPath").hidden = !here;
+  $("folderPath").innerHTML = [
+    '<button type="button" data-open-folder="" data-drop-kind="folder" data-drop-id="">sets</button>',
+    ...ancestors.map(folder => `<button type="button" data-open-folder="${esc(folder.id)}" data-drop-kind="folder"
+      data-drop-id="${esc(folder.id)}">${esc(folder.name)}</button>`)
+  ].join(" / ");
+  const folders = store.folders.filter(folder => (folder.parentId || null) === currentFolder)
+    .map(folder => `<button type="button" class="saved folder-row" draggable="true" data-drag-kind="folder"
+      data-open-folder="${esc(folder.id)}" data-drag-id="${esc(folder.id)}" data-drop-kind="folder"
+      data-drop-id="${esc(folder.id)}"><b>${esc(folder.name)}/</b></button>`);
+  const sets = store.courses.filter(c => (c.folderId || null) === currentFolder).map(c => {
+    const active = activeTopics(c);
+    const covered = active.filter(t => mastered(c, t)).length;
+    const progress = active.length ? `${covered}/${active.length} topics mastered` : "";
+    const selected = C?.id === c.id;
+    return `<button type="button" class="saved${selected ? " selected-set" : ""}" ${selected ? 'aria-current="true"' : ""}
+      draggable="true" data-drag-kind="set" data-drag-id="${esc(c.id)}"
+      data-open-set="${esc(c.id)}" data-drop-kind="set" data-drop-id="${esc(c.id)}"><b>${esc(c.course || "Untitled")}</b>
+      <span class="muted set-meta">Last opened: ${esc(lastOpened(c).label)}</span>
+      ${progress ? `<span class="muted set-meta">${progress}</span>` : ""}</button>`;
+  });
+  $("saved").innerHTML = [...folders, ...sets].join("") || (here ? '<p class="muted">This folder is empty.</p>' : "");
+}
+
+function openFolder(id) {
+  currentFolder = folderById(id)?.id || null;
+  $("folderNotice").textContent = "";
+  courseHome();
+}
+
+function editFolder(folder = null, movingSets = []) {
+  folderEdit = { folder, movingSets };
+  $("folderDialogTitle").textContent = folder ? "Rename or move folder" : "New folder";
+  $("folderName").value = folder?.name || "";
+  $("folderParent").innerHTML = folderOptions(folder ? folder.parentId : currentFolder, folder?.id);
+  $("folderDialog").showModal();
+}
+
+$("newFolder").onclick = () => editFolder();
+$("renameFolder").onclick = () => editFolder(folderById(currentFolder));
+$("cancelFolder").onclick = () => $("folderDialog").close();
+$("folderForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("folderName").value.trim();
+  if (!name) return;
+  const { folder, movingSets } = folderEdit;
+  const parentId = folderById($("folderParent").value)?.id || null;
+  if (folder && folderChain(parentId).some(part => part.id === folder.id)) return;
+  if (folder) Object.assign(folder, { name, parentId });
+  else {
+    const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    store.folders.push({ id, name, parentId });
+    for (const c of movingSets) c.folderId = id;
+  }
+  save();
+  $("folderDialog").close();
+  renderSaved();
+  $("folderNotice").textContent = folder ? "Folder saved." : "Folder created.";
+};
+
+function courseById(id) {
+  return store.courses.find(c => String(c.id) === id);
+}
+
+function canDrop(item, target) {
+  if (!item || !target) return false;
+  const kind = target.dataset.dropKind;
+  const id = target.dataset.dropId || null;
+  if (kind === "new-folder") return item.kind === "set";
+  if (kind === "set") return item.kind === "set" && item.id !== id;
+  if (kind !== "folder") return false;
+  if (item.kind === "set") return (courseById(item.id)?.folderId || null) !== id;
+  return (folderById(item.id)?.parentId || null) !== id
+    && !folderChain(id).some(folder => folder.id === item.id);
+}
+
+function highlightDrop(target) {
+  if (highlightedDrop === target) return;
+  highlightedDrop?.classList.remove("drop-target");
+  highlightedDrop = target;
+  highlightedDrop?.classList.add("drop-target");
+}
+
+const setsScreen = $("setup");
+setsScreen.addEventListener("dragstart", e => {
+  const source = e.target.closest("[data-drag-kind]");
+  if (!source) return;
+  draggedItem = { kind: source.dataset.dragKind, id: source.dataset.dragId };
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", source.textContent.trim());
+});
+setsScreen.addEventListener("dragover", e => {
+  const target = e.target.closest("[data-drop-kind]");
+  if (!canDrop(draggedItem, target)) { highlightDrop(null); return; }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  highlightDrop(target);
+});
+setsScreen.addEventListener("dragleave", e => {
+  if (highlightedDrop && !highlightedDrop.contains(e.relatedTarget)) highlightDrop(null);
+});
+setsScreen.addEventListener("dragend", () => {
+  draggedItem = null;
+  highlightDrop(null);
+});
+setsScreen.addEventListener("drop", e => {
+  const target = e.target.closest("[data-drop-kind]");
+  const item = draggedItem;
+  highlightDrop(null);
+  draggedItem = null;
+  if (!canDrop(item, target)) return;
+  e.preventDefault();
+  const kind = target.dataset.dropKind;
+  const id = target.dataset.dropId || null;
+  if (kind === "folder") {
+    if (item.kind === "set") courseById(item.id).folderId = id;
+    else folderById(item.id).parentId = id;
+    save();
+    renderSaved();
+    $("folderNotice").textContent = "Moved.";
+  } else {
+    const selected = [courseById(item.id)];
+    if (kind === "set") selected.push(courseById(id));
+    editFolder(null, selected);
+  }
+});
+
+const topicKey = topic => topic.toLowerCase();
+const paused = (c, topic) => (c.pausedTopics || []).includes(topicKey(topic));
+
+function provider(c) {
+  return c.provider || "claude";
+}
+
+function originalTopics(c) {
+  return provider(c) === "import"
+    ? (c.importedQuestions || []).map(question => question.topic)
+    : c.scope || [];
+}
+
+function setTopics(c) {
+  const excluded = new Set(c.removedTopics || []);
+  const topics = new Map();
+  for (const name of [...originalTopics(c), ...(c.customTopics || [])]) {
+    const key = topicKey(name);
+    if (!excluded.has(key) && !topics.has(key)) topics.set(key, name);
+  }
+  return Array.from(topics.values());
+}
+
+function activeTopics(c) {
+  const available = provider(c) === "import"
+    ? new Set((c.importedQuestions || []).map(question => topicKey(question.topic))) : null;
+  return setTopics(c).filter(topic => !paused(c, topic) && (!available || available.has(topicKey(topic))));
+}
+
+function mastered(c, topic) {
+  return Object.hasOwn(c.audit || {}, topic) && c.audit[topic].hits >= CHECKS;
+}
+function courseDetails(c, recordOpen = false) {
+  S = null;
+  if (recordOpen) {
+    c.lastOpenedAt = Date.now();
+    save();
+  }
+  C = c;
+  $("questionImport").hidden = provider(c) !== "import";
+  $("questionImport").open = false;
+  $("quizPrompt").hidden = true;
+  $("quizJSON").value = "";
+  $("importStatus").textContent = "";
+  $("deleteStatus").hidden = true;
+  $("topicTools").classList.add("hidden");
+  $("editTopics").setAttribute("aria-expanded", "false");
+  $("editTopics").textContent = "Edit topics";
+  $("topicMessage").textContent = "";
+  $("topicName").value = "";
+  show("details");
+  renderProgress(c);
+  prepareCourse(c);
+}
+function renderProgress(c) {
+  $("courseTitle").textContent = c.course;
+  // Earlier versions used the creation timestamp as the set ID.
+  const legacyCreated = typeof c.id === "number" && c.id >= 1e12 ? c.id : null;
+  renderDate("setCreated", setDate(c.createdAt ?? legacyCreated, "Not recorded"));
+  renderDate("setOpened", lastOpened(c));
+  renderTopics(c);
+}
+function renderTopics(c) {
+  const topics = setTopics(c);
+  const editingTopics = !$("topicTools").classList.contains("hidden");
+  $("topicProgress").innerHTML = topics.map((topic, index) => {
+    const record = Object.hasOwn(c.audit || {}, topic) ? c.audit[topic] : null;
+    const progress = mastered(c, topic) ? "Mastered" : record?.attempts ? `${record.hits}/${CHECKS} checks passed` : "Not started";
+    const isPaused = paused(c, topic);
+    const status = isPaused ? `Paused · ${progress}` : progress;
+    return `<div class="topic-item"><b>${esc(topic)}</b><span class="muted">${status}</span>
+      ${editingTopics ? `<button type="button" data-topic="${index}" data-action="pause">${isPaused ? "Resume" : "Pause"}</button>
+        <button type="button" data-topic="${index}" data-action="delete">Delete</button>` : ""}</div>`;
+  }).join("") || '<p class="muted">No topics yet.</p>';
+  $("undoTopics").disabled = !(c.topicUndo?.length);
+  $("redoTopics").disabled = !(c.topicRedo?.length);
+  $("restoreTopics").disabled = !originalTopics(c).length
+    || ![c.customTopics, c.pausedTopics, c.removedTopics].some(list => list?.length);
+  syncPracticeButton(c);
+}
+
+function topicState(c) {
+  return {
+    customTopics: [...(c.customTopics || [])],
+    pausedTopics: [...(c.pausedTopics || [])],
+    removedTopics: [...(c.removedTopics || [])]
+  };
+}
+
+function recordTopicState(c, stack) {
+  (c[stack] ||= []).push(topicState(c));
+  if (c[stack].length > 30) c[stack].shift();
+}
+
+function finishTopicEdit(c, message) {
+  $("topicMessage").textContent = message;
+  save();
+  renderTopics(c);
+}
+
+function editTopicList(change, message) {
+  recordTopicState(C, "topicUndo");
+  C.topicRedo = [];
+  change(C);
+  finishTopicEdit(C, message);
+}
+
+function replayTopicEdit(from, to, message) {
+  if (!C?.[from]?.length) return;
+  recordTopicState(C, to);
+  Object.assign(C, C[from].pop());
+  finishTopicEdit(C, message);
+}
+
+$("undoTopics").onclick = () => replayTopicEdit("topicUndo", "topicRedo", "Topic edit undone.");
+$("redoTopics").onclick = () => replayTopicEdit("topicRedo", "topicUndo", "Topic edit redone.");
+$("restoreTopics").onclick = () => editTopicList(c => {
+  Object.assign(c, { customTopics: [], pausedTopics: [], removedTopics: [] });
+}, "Original topics restored.");
+
+let preparingTopics = false;
+let topicAnalysisFailed = false;
+function syncPracticeButton(c) {
+  const button = $("startPractice");
+  button.disabled = preparingTopics || (!topicAnalysisFailed && !activeTopics(c).length);
+}
+
+$("editTopics").onclick = () => {
+  const opening = $("topicTools").classList.contains("hidden");
+  $("topicTools").classList.toggle("hidden", !opening);
+  $("editTopics").setAttribute("aria-expanded", String(opening));
+  $("editTopics").textContent = opening ? "Done editing" : "Edit topics";
+  $("topicMessage").textContent = "";
+  renderTopics(C);
+  if (opening) $("topicName").focus();
+};
+
+$("topicTools").onsubmit = e => {
+  e.preventDefault();
+  const name = $("topicName").value.trim();
+  if (!name) return;
+  const key = topicKey(name);
+  if (setTopics(C).some(topic => topicKey(topic) === key)) {
+    $("topicMessage").textContent = "That topic is already in this set.";
+    return;
+  }
+  $("topicName").value = "";
+  editTopicList(c => {
+    if (![...originalTopics(c), ...(c.customTopics || [])].some(topic => topicKey(topic) === key)) {
+      (c.customTopics ||= []).push(name);
+    }
+    c.removedTopics = (c.removedTopics || []).filter(topic => topic !== key);
+  }, "Topic added.");
+};
+
+$("topicProgress").onclick = e => {
+  const button = e.target.closest("[data-topic]");
+  if (!button) return;
+  const topic = setTopics(C)[Number(button.dataset.topic)];
+  if (!topic) return;
+  const key = topicKey(topic);
+  if (button.dataset.action === "delete") {
+    if (!confirm(`Remove “${topic}” from this set? You can undo this from Edit topics.`)) return;
+    editTopicList(c => {
+      (c.removedTopics ||= []).push(key);
+      c.pausedTopics = (c.pausedTopics || []).filter(name => name !== key);
+    }, "Topic removed.");
+  } else {
+    const wasPaused = paused(C, topic);
+    editTopicList(c => {
+      if (wasPaused) c.pausedTopics = c.pausedTopics.filter(name => name !== key);
+      else (c.pausedTopics ||= []).push(key);
+    }, wasPaused ? "Topic resumed." : "Topic paused.");
+  }
+  if (button.dataset.action === "delete") $("topicName").focus();
+  else $("topicProgress").querySelector(`[data-topic="${button.dataset.topic}"][data-action="pause"]`)?.focus();
+};
+
+async function prepareCourse(c) {
+  const analysis = currentAnalysis = Symbol();
+  const active = () => currentAnalysis === analysis && C === c && !$("details").classList.contains("hidden");
+  const button = $("startPractice");
+  preparingTopics = true;
+  topicAnalysisFailed = false;
+  syncPracticeButton(c);
+  button.textContent = "Practice";
+  $("analysisStatus").textContent = "";
+  if (provider(c) === "import") {
+    preparingTopics = false;
+    const count = c.importedQuestions?.length || 0;
+    $("analysisStatus").textContent = count ? `${count} imported questions` : "Import a question batch to start practicing.";
+    syncPracticeButton(c);
+    return;
+  }
+  try {
+    const { files } = await api(materialURL(c));
+    if (!active()) return;
+    const key = JSON.stringify([c.course, c.topics, files.map(f => f.id)]);
+    if (key !== c.scopeKey) {
+      const topics = new Map();
+      let count = 1;
+      for (let batch = 0; batch < count; batch++) {
+        if (!active()) return;
+        $("analysisStatus").textContent = files.length ? `Reading materials (${batch + 1}/${count})…` : "Finding topics…";
+        const result = await postJSON("/api/topics", {
+          course_id: c.id, course: c.course, topics: c.topics, batch, provider: provider(c), model: c.model, known: Array.from(topics.values(), item => item.name)
+        });
+        count = result.count;
+        for (const name of result.topics) {
+          const normalized = name.toLowerCase();
+          if (!topics.has(normalized)) topics.set(normalized, { name, batches: [] });
+          topics.get(normalized).batches.push(batch);
+        }
+      }
+      if (!active()) return;
+      if (!topics.size) throw new Error("No topics were found.");
+      if (c.scope?.length) c.audit = {};
+      c.scope = Array.from(topics.values(), item => item.name);
+      c.sources = Object.fromEntries(Array.from(topics.values(), item => [item.name, item.batches]));
+      c.scopeKey = key;
+      save();
+      renderProgress(c);
+    }
+    if (active()) {
+      $("analysisStatus").textContent = "";
+      preparingTopics = false;
+      syncPracticeButton(c);
+    }
+  } catch (error) {
+    if (!active()) return;
+    $("analysisStatus").textContent = error.message;
+    preparingTopics = false;
+    topicAnalysisFailed = true;
+    button.textContent = "Retry";
+    syncPracticeButton(c);
+  }
+}
+$("saved").onclick = e => {
+  const folder = e.target.closest("[data-open-folder]");
+  if (folder) { openFolder(folder.dataset.openFolder); return; }
+  const button = e.target.closest("[data-open-set]");
+  if (button) courseDetails(courseById(button.dataset.openSet), true);
+};
+$("folderPath").onclick = e => {
+  const button = e.target.closest("[data-open-folder]");
+  if (button) openFolder(button.dataset.openFolder);
+};
+$("newCourse").onclick = () => edit();
+$("editCourse").onclick = () => edit(C);
+$("deleteSet").onclick = async () => {
+  const c = C;
+  if (!confirm(`Delete “${c.course}” and its progress and uploaded materials? This cannot be undone.`)) return;
+  const button = $("deleteSet");
+  button.disabled = true;
+  $("deleteStatus").hidden = true;
+  try {
+    await api(materialURL(c), { method: "DELETE" });
+    store.courses = store.courses.filter(set => set !== c);
+    save();
+    if (C === c) courseHome();
+    else renderSaved();
+  } catch (error) {
+    if (C === c) {
+      $("deleteStatus").textContent = error.message;
+      $("deleteStatus").hidden = false;
+    }
+  } finally {
+    button.disabled = false;
+  }
+};
+$("allCourses").onclick = courseHome;
+$("logoHome").onclick = () => openFolder(null);
+$("startPractice").onclick = () => { if ($("startPractice").textContent === "Practice") start(C); else prepareCourse(C); };
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "The request failed.");
+  return data;
+}
+const connectionStatus = {
+  missing: "Install the official CLI, then refresh.",
+  disconnected: "Not signed in.",
+  pending: "Finish sign-in in the provider’s browser window.",
+  unavailable: "Could not check the local CLI.",
+  connected: "Connected on this computer."
+};
+const connectionControls = {
+  claude: ["claudeConnection", "connectClaude", "useClaude"],
+  codex: ["codexConnection", "connectCodex", "useCodex"]
+};
+let connectionTimer;
+let connectionCheck = 0;
+
+async function refreshConnections() {
+  const check = ++connectionCheck;
+  clearTimeout(connectionTimer);
+  try {
+    const states = await api("/api/connections");
+    if (check !== connectionCheck || !$("connectionsDialog").open) return;
+    for (const [provider, [info, connect, use]] of Object.entries(connectionControls)) {
+      const state = states[provider];
+      $(info).textContent = connectionStatus[state] || connectionStatus.unavailable;
+      $(connect).hidden = state === "connected";
+      $(connect).disabled = state === "missing" || state === "pending";
+      $(use).hidden = state !== "connected";
+      $(use).disabled = store.defaultProvider === provider;
+    }
+    if (Object.values(states).includes("pending")) connectionTimer = setTimeout(refreshConnections, 2500);
+  } catch (error) {
+    if (check === connectionCheck && $("connectionsDialog").open) $("connectionNotice").textContent = error.message;
+  }
+}
+
+$("signIn").onclick = () => {
+  optionsMenu.open = false;
+  $("connectionsDialog").showModal();
+  $("connectionNotice").textContent = "";
+  refreshConnections();
+};
+$("refreshConnections").onclick = refreshConnections;
+$("connectionsDialog").addEventListener("close", () => {
+  connectionCheck++;
+  clearTimeout(connectionTimer);
+});
+for (const [provider, [, connect, use]] of Object.entries(connectionControls)) {
+  $(connect).onclick = async () => {
+    $(connect).disabled = true;
+    $("connectionNotice").textContent = "";
+    try {
+      await api("/api/connections/" + provider, { method: "POST" });
+      await refreshConnections();
+    } catch (error) {
+      $("connectionNotice").textContent = error.message;
+      $(connect).disabled = false;
+    }
+  };
+  $(use).onclick = () => {
+    store.defaultProvider = provider;
+    save();
+    $("connectionNotice").textContent = "New sets will use this connection. Existing sets can switch in Edit set.";
+    refreshConnections();
+  };
+}
+
+function postJSON(url, body) {
+  return api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+function quizPrompt(c) {
+  const length = wordingStyle === "brevity" ? "Use concise stems and choices, with explanations in short bullets." : "Use full stems and choices, with explanations in short paragraphs.";
+  return `Create 20 original multiple-choice practice questions based on the materials I attach and the details below. Cover the main topics and match any sample exam wording. If I have not attached materials, use the set name and outline.
+
+Set: ${c.course}
+Difficulty: ${c.level}
+Topics or syllabus: ${c.topics || "(not supplied)"}
+${length}
+
+Return JSON only with this structure:
+{"questions":[{"topic":"Topic name","q":"Question text","choices":["A","B","C","D"],"answer":0,"explain":"Why the answer is correct"}]}
+
+Use exactly four distinct choices. The answer is a zero-based index (0=A, 3=D). Use the same topic name for related questions. Vary answer positions and avoid duplicate questions. Keep the explanation separate from the stem. Use LaTeX delimiters for equations and {smiles:CCO} for structure drawings when useful. Do not include real test answer keys or copy full exam questions.`;
+}
+
+$("copyQuizPrompt").onclick = async () => {
+  const box = $("quizPrompt");
+  box.value = quizPrompt(C);
+  try {
+    await navigator.clipboard.writeText(box.value);
+    $("importStatus").textContent = "Quiz prompt copied.";
+  } catch {
+    box.hidden = false;
+    box.select();
+    $("importStatus").textContent = "Prompt selected. Use your device’s Copy command.";
+  }
+};
+
+function importedBatch(text, existing) {
+  const payload = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+  const questions = Array.isArray(payload) ? payload : payload?.questions;
+  if (!Array.isArray(questions) || !questions.length) throw new Error("Paste JSON containing a questions list.");
+  const keys = new Set(existing.map(question => question.q.trim().toLowerCase()));
+  const names = new Map(existing.map(question => [topicKey(question.topic), question.topic]));
+  const batch = [];
+  for (const [index, item] of questions.entries()) {
+    const topic = item?.topic?.trim?.();
+    const q = item?.q?.trim?.();
+    const answer = item?.answer;
+    const choices = item?.choices;
+    if (!topic || !q || !Array.isArray(choices) || choices.length !== 4 ||
+        choices.some(choice => typeof choice !== "string" || !choice.trim()) ||
+        new Set(choices.map(choice => choice.trim().toLowerCase())).size !== 4 ||
+        !Number.isInteger(answer) || answer < 0 || answer > 3 ||
+        typeof item.explain !== "string" || !item.explain.trim()) {
+      throw new Error(`Question ${index + 1} needs a topic, a question, four distinct choices, a correct-answer index (0–3), and an explanation.`);
+    }
+    const key = q.toLowerCase();
+    if (keys.has(key)) continue;
+    keys.add(key);
+    const group = topicKey(topic);
+    if (!names.has(group)) names.set(group, topic);
+    batch.push({ topic: names.get(group), q, answer, choices: choices.map(choice => choice.trim()), explain: item.explain.trim() });
+  }
+  return batch;
+}
+
+$("importForm").onsubmit = e => {
+  e.preventDefault();
+  const c = C;
+  const previous = c.importedQuestions;
+  try {
+    const questions = importedBatch($("quizJSON").value, previous || []);
+    if (!questions.length) { $("importStatus").textContent = "Those questions are already in this set."; return; }
+    c.importedQuestions = [...(previous || []), ...questions];
+    try { save(); }
+    catch {
+      c.importedQuestions = previous;
+      throw new Error("Browser storage is full. Try a smaller batch.");
+    }
+    $("quizJSON").value = "";
+    $("importStatus").textContent = `Imported ${questions.length} questions.`;
+    renderTopics(c);
+    prepareCourse(c);
+  } catch (error) {
+    $("importStatus").textContent = error instanceof SyntaxError ? "The pasted text is not valid JSON. Copy the full reply and try again." : error.message;
+  }
+};
+
+async function showProviderSettings(selected = "") {
+  const ollama = $("aiProvider").value === "ollama";
+  $("ollamaSettings").hidden = !ollama;
+  $("ollamaModel").required = ollama;
+  if (!ollama) return;
+  const c = editing;
+  const selector = $("ollamaModel");
+  selector.innerHTML = '<option value="">Choose a downloaded model</option>';
+  $("ollamaStatus").textContent = "Looking for local models…";
+  try {
+    const { models } = await api("/api/ollama-models");
+    if (editing !== c || $("aiProvider").value !== "ollama") return;
+    selector.innerHTML += models.map(model =>
+      `<option value="${esc(model)}"${model === selected ? " selected" : ""}>${esc(model)}</option>`
+    ).join("");
+    $("ollamaStatus").textContent = models.length ? "" : "No local model is installed. Download a chat model in Ollama and refresh.";
+  } catch (error) {
+    if (editing === c && $("aiProvider").value === "ollama") $("ollamaStatus").textContent = error.message;
+  }
+}
+$("aiProvider").onchange = () => showProviderSettings(editing.model);
+$("refreshOllama").onclick = () => showProviderSettings($("ollamaModel").value || editing.model);
+
+function materialURL(c) {
+  return "/api/materials?course=" + encodeURIComponent(c.id);
+}
+async function refreshFiles(c) {
+  try {
+    const { files } = await api(materialURL(c));
+    if (editing === c) $("filesList").innerHTML = files.map(file => `<li>${esc(file.name)}</li>`).join("");
+  } catch (error) {
+    if (editing === c) $("uploadStatus").textContent = error.message;
+  }
+}
+function edit(c = { id: Date.now(), course: "", topics: "", level: "exam", stats: {}, asked: [],
+  folderId: currentFolder, provider: store.defaultProvider || "claude" }) {
+  S = null;
+  editing = c;
+  C = store.courses.includes(c) ? c : null;
+  $("editorTitle").textContent = c.course ? "Edit set" : "New set";
+  $("course").value = c.course;
+  $("legacyImportOption").hidden = provider(c) !== "import" && !c.importedQuestions?.length;
+  $("aiProvider").value = provider(c);
+  showProviderSettings(c.model);
+  $("setFolder").innerHTML = folderOptions(c.folderId);
+  $("topics").value = c.topics;
+  $("level").value = c.level;
+  $("files").value = "";
+  $("filesList").replaceChildren();
+  $("uploadStatus").textContent = "";
+  show("editor");
+  if (store.courses.includes(c)) refreshFiles(c);
+  $("course").focus();
+}
+$("backCourses").onclick = () => {
+  const c = editing;
+  editing = null;
+  if (store.courses.includes(c)) courseDetails(c);
+  else courseHome();
+};
+$("courseForm").onsubmit = async e => {
+  e.preventDefault();
+  const c = editing;
+  const course = $("course").value.trim();
+  if (!course) { $("course").focus(); return; }
+  const topics = $("topics").value.trim();
+  const level = $("level").value;
+  if (c.course !== course || c.topics !== topics || c.level !== level) {
+    delete c.scopeKey;
+    if (c.level !== level) c.audit = {};
+  }
+  const folderId = folderById($("setFolder").value)?.id || null;
+  const engine = $("aiProvider").value || "claude";
+  const model = engine === "ollama" ? $("ollamaModel").value : "";
+  if (engine === "ollama" && !model) { $("ollamaModel").focus(); return; }
+  Object.assign(c, { course, topics, level, folderId, provider: engine, model });
+  if (!store.courses.includes(c)) {
+    c.createdAt = Date.now();
+    store.courses.unshift(c);
+  }
+  save();
+  const files = Array.from($("files").files);
+  const controls = Array.from($("courseForm").elements);
+  controls.forEach(control => { control.disabled = true; });
+  $("logoHome").disabled = true;
+  const errors = [];
+  try {
+    for (const [index, file] of files.entries()) {
+      $("uploadStatus").textContent = `Uploading ${index + 1} of ${files.length}…`;
+      try {
+        await api(materialURL(c) + "&name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+      } catch (error) {
+        errors.push(`${file.name} — ${error.message}`);
+      }
+    }
+    $("files").value = "";
+    if (errors.length) {
+      await refreshFiles(c);
+      $("uploadStatus").textContent = errors.join("\n");
+    } else {
+      editing = null;
+      currentFolder = folderId;
+      courseDetails(c, !c.lastOpenedAt);
+    }
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    $("logoHome").disabled = false;
+  }
+};
+
+// ---------- session
+function start(c) {
+  C = c;
+  c.audit ||= {};
+  const topics = activeTopics(c);
+  if (!topics.length) return;
+  if (topics.every(topic => mastered(c, topic))) {
+    for (const topic of topics) delete c.audit[topic];
+    save();
+  }
+  S = { cur: null, answered: false, done: 0, right: 0, recent: [], topics: {}, loading: false, prefetched: [], usedImported: new Set() };
+  $("pCourse").textContent = c.course || "Practice";
+  $("pCourse").setAttribute("aria-label", `Back to set: ${c.course || "Practice"}`);
+  updateBar();
+  show("practice");
+  next();
+}
+
+function estimatedRetrievability(c, topic, now) {
+  if (!Object.hasOwn(c.retrieval || {}, topic)) return 0;
+  const review = c.retrieval[topic];
+  const elapsedHours = Math.max(0, now - review.reviewedAt) / 3_600_000;
+  // A miss lowers immediate recall. A streak lengthens the estimated half-life.
+  const halfLife = 6 * 2 ** Math.min(review.streak, 10);
+  return (review.correct ? 1 : 0.25) * 2 ** (-elapsedHours / halfLife);
+}
+
+function questionTarget(c, recent, order = questionOrder, available = null) {
+  const topics = activeTopics(c);
+  const eligible = topic => !mastered(c, topic) && (!available || available.has(topic));
+  const pending = topics.filter(eligible);
+  if (!pending.length) return null;
+  if (order === "sequential") {
+    const after = topics.indexOf(recent.at(-1)) + 1;
+    return [...topics.slice(after), ...topics.slice(0, after)].find(eligible);
+  }
+  const fresh = pending.filter(topic => !recent.slice(-2).includes(topic));
+  const alternatives = pending.filter(topic => topic !== recent.at(-1));
+  const choices = fresh.length ? fresh : alternatives.length ? alternatives : pending;
+  if (order === "lowest retrievability") {
+    const now = Date.now();
+    return choices.sort((a, b) => estimatedRetrievability(c, a, now) - estimatedRetrievability(c, b, now))[0];
+  }
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function questionSlot(c, target, ahead = 0) {
+  const sources = Object.hasOwn(c.sources || {}, target) ? c.sources[target] : [0];
+  const attempts = Object.hasOwn(c.audit, target) ? c.audit[target].attempts : 0;
+  return { target, batch: sources[(attempts + ahead) % sources.length] };
+}
+
+async function requestQuestions(c, slots, style, avoidExtra) {
+  const avoid = Array.from(new Set([...c.asked.slice(-60), ...avoidExtra])).slice(-60);
+  const { questions } = await postJSON("/api/questions", {
+    course_id: c.id, course: c.course, topics: c.topics, level: c.level,
+    wording_style: style, slots, avoid, provider: provider(c), model: c.model
+  });
+  return questions.map(question => ({ ...question, wordingStyle: style }));
+}
+
+function prunePrefetched(s) {
+  const active = new Set(activeTopics(C).filter(topic => !mastered(C, topic)));
+  s.prefetched = s.prefetched.filter(entry =>
+    active.has(entry.target) && entry.style === wordingStyle && entry.order === questionOrder && entry.question !== null
+  );
+}
+
+function prefetch(s, current = s.answered ? null : s.cur) {
+  if (S !== s || provider(C) === "import") return;
+  const style = wordingStyle;
+  const order = questionOrder;
+  prunePrefetched(s);
+  const upcoming = current ? [current.topic] : [];
+  const planned = [...s.recent, ...upcoming];
+  upcoming.push(...s.prefetched.map(entry => entry.target));
+  planned.push(...s.prefetched.map(entry => entry.target));
+  const slots = [];
+  for (let i = s.prefetched.length; i < PREFETCH_COUNT; i++) {
+    const target = questionTarget(C, planned, order);
+    if (!target) break;
+    slots.push(questionSlot(C, target, upcoming.filter(topic => topic === target).length));
+    planned.push(target);
+    upcoming.push(target);
+  }
+  if (slots.length) bufferQuestions(s, slots, current, style, order);
+}
+
+function bufferQuestions(s, slots, current, style, order) {
+  const avoid = [current?.q, ...s.prefetched.map(entry => entry.question?.q)].filter(Boolean).map(q => q.slice(0, 200));
+  const batch = requestQuestions(C, slots, style, avoid).catch(() => []);
+  for (const [index, slot] of slots.entries()) {
+    const entry = { target: slot.target, style, order };
+    entry.promise = batch.then(questions => {
+      const match = questions.find(question => question.slot === index);
+      entry.question = match ? { ...match, topic: slot.target } : null;
+      return entry.question;
+    });
+    s.prefetched.push(entry);
+  }
+}
+
+async function waitForFollowingQuestion(s, current) {
+  const currentText = current.q.slice(0, 200);
+  let attempts = 0;
+  while (S === s && attempts < 3) {
+    const order = questionOrder;
+    const style = wordingStyle;
+    prefetch(s, current);
+    const expected = order !== "random" ? questionTarget(C, [...s.recent, current.topic]) : null;
+    let following = expected ? s.prefetched.find(entry => entry.target === expected) : s.prefetched[0];
+    if (expected && !following) {
+      if (s.prefetched.length >= PREFETCH_COUNT) s.prefetched.pop();
+      bufferQuestions(s, [questionSlot(C, expected, Number(expected === current.topic))], current, style, order);
+      following = s.prefetched.at(-1);
+    }
+    if (following) {
+      const question = await following.promise;
+      if (S !== s) return;
+      if (order !== questionOrder || style !== wordingStyle) continue;
+      if (question) {
+        const text = question.q.slice(0, 200);
+        if (text !== currentText && !C.asked.includes(text)) return;
+        following.question = null;
+      }
+    }
+    attempts++;
+  }
+  if (S === s) throw new Error("Could not prepare the following question. Try again.");
+}
+
+function nextImported(s) {
+  const active = activeTopics(C).filter(topic => !mastered(C, topic));
+  if (!active.length) { finish(true); return; }
+  const names = new Map(active.map(topic => [topicKey(topic), topic]));
+  const available = new Map();
+  for (const q of C.importedQuestions || []) {
+    const topic = names.get(topicKey(q.topic));
+    if (topic && !s.usedImported.has(q.q)) {
+      if (!available.has(topic)) available.set(topic, []);
+      available.get(topic).push(q);
+    }
+  }
+  const target = questionTarget(C, s.recent, questionOrder, new Set(available.keys()));
+  if (!target) {
+    finish(false);
+    $("summaryTitle").textContent = "Imported questions finished";
+    return;
+  }
+  const matches = available.get(target);
+  const q = questionOrder === "random" ? matches[Math.floor(Math.random() * matches.length)] : matches[0];
+  s.usedImported.add(q.q);
+  s.cur = { ...q, topic: target, wordingStyle };
+  s.answered = false;
+  render();
+}
+
+async function next() {
+  const s = S;
+  if (!s || s.loading) return;
+  if (provider(C) === "import") { nextImported(s); return; }
+  const previous = s.cur;
+  prunePrefetched(s);
+  if (!s.prefetched.length) prefetch(s, null);
+  const expected = questionOrder !== "random" ? questionTarget(C, s.recent) : null;
+  const index = expected ? s.prefetched.findIndex(entry => entry.target === expected) : 0;
+  const pending = index < 0 ? null : s.prefetched.splice(index, 1)[0];
+  const target = pending?.target ?? expected ?? questionTarget(C, s.recent);
+  if (!target) { finish(true); return; }
+  s.loading = true;
+  s.answered = false;
+  s.cur = null;
+  $("card").innerHTML = '<div class="wait">Loading questions…</div>';
+  prefetch(s, { topic: target, q: pending?.question?.q });
+  let question;
+  try {
+    question = pending ? await pending.promise : null;
+    if (S !== s) return;
+    if (pending?.style !== wordingStyle || (question && C.asked.includes(question.q.slice(0, 200)))) question = null;
+    if (!question) {
+      const avoid = [previous?.q, ...s.prefetched.map(entry => entry.question?.q)].filter(Boolean).map(q => q.slice(0, 200));
+      const questions = await requestQuestions(C, [questionSlot(C, target)], wordingStyle, avoid);
+      if (S !== s) return;
+      if (!questions.length) throw new Error("No question came back.");
+      question = { ...questions[0], topic: target };
+    }
+    if (C.asked.includes(question.q.slice(0, 200))) throw new Error("This question already appeared. Try another.");
+    await waitForFollowingQuestion(s, question);
+    if (S !== s) return;
+    s.cur = question;
+    render();
+    prefetch(s);
+  } catch (error) {
+    if (S !== s) return;
+    if (question && !C.asked.includes(question.q.slice(0, 200))) {
+      s.prefetched.unshift({
+        target, style: question.wordingStyle, order: questionOrder,
+        question, promise: Promise.resolve(question)
+      });
+    }
+    $("card").innerHTML = `<div class="err">${esc(error.message)}</div><button id="tryAgain">Try again</button>`;
+    $("tryAgain").onclick = next;
+  } finally {
+    s.loading = false;
+  }
+}
+
+function render() {
+  const q = S.cur;
+  $("card").innerHTML =
+    `<span class="topic">${esc(q.topic || "")}</span>` +
+    `<p class="q">${esc(q.q)}</p>` +
+    q.choices.map((c, i) => `<button class="choice" data-i="${i}"><span class="k">${KEYS[i]}</span><span>${esc(c)}</span></button>`).join("") +
+    `<div id="after"></div>`;
+  window.renderRequizNotation?.($("card"));
+}
+
+$("card").onclick = e => { const b = e.target.closest(".choice"); if (b) answer(+b.dataset.i); };
+
+function addReferenceFigure(container, query) {
+  if (!query) return;
+  const disclosure = document.createElement("details");
+  disclosure.className = "reference-figure";
+  const summary = document.createElement("summary");
+  summary.textContent = "Reference figure";
+  const body = document.createElement("div");
+  body.className = "muted";
+  body.setAttribute("role", "status");
+  disclosure.append(summary, body);
+  container.append(disclosure);
+  disclosure.addEventListener("toggle", async () => {
+    if (!disclosure.open || disclosure.dataset.loaded) return;
+    disclosure.dataset.loaded = "yes";
+    body.textContent = "Looking for a figure…";
+    try {
+      const { figure } = await api("/api/figure?q=" + encodeURIComponent(query));
+      if (!figure) { body.textContent = "No matching figure found."; return; }
+      const preview = document.createElement("figure");
+      const image = document.createElement("img");
+      image.src = figure.image;
+      image.alt = figure.title;
+      image.referrerPolicy = "no-referrer";
+      const caption = document.createElement("figcaption");
+      const source = document.createElement("a");
+      source.href = figure.source;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.textContent = figure.title;
+      caption.append(source, " · " + [figure.credit, figure.license].filter(Boolean).join(" · "));
+      image.addEventListener("error", () => { image.remove(); });
+      preview.append(image, caption);
+      body.replaceChildren(preview);
+    } catch (error) {
+      body.textContent = error.message;
+      delete disclosure.dataset.loaded;
+    }
+  });
+}
+
+function explanationMarkup(q) {
+  let highlighted = 0;
+  const emphasize = text => String(text || "").split(/\[\[([^\r\n]+?)\]\]/g).map((part, index) => {
+    const safe = esc(part);
+    if (index % 2 === 0 || highlighted >= 2) return safe;
+    highlighted++;
+    return `<span class="explanation-key">${safe}</span>`;
+  }).join("");
+  if (q.wordingStyle !== "brevity") return emphasize(q.explain);
+  const lines = String(q.explain || "").split(/\r?\n/)
+    .map(line => line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, ""))
+    .filter(Boolean);
+  return lines.length ? `<ul>${lines.map(line => `<li>${emphasize(line)}</li>`).join("")}</ul>` : "";
+}
+
+function answer(i) {
+  if (S.answered || !S.cur) return;
+  S.answered = true;
+  const q = S.cur, ok = i === q.answer, t = q.topic || "General";
+  document.querySelectorAll(".choice").forEach((b, j) => { b.disabled = true; if (j === q.answer) b.classList.add("right"); else if (j === i) b.classList.add("wrong"); });
+  S.done++;
+  S.right += Number(ok);
+  recordActivity(C, ok);
+  S.recent.push(t);
+  C.asked.push(q.q.slice(0, 200));
+  C.asked = C.asked.slice(-300);
+  C.retrieval ||= {};
+  const priorReview = Object.hasOwn(C.retrieval, t) ? C.retrieval[t] : null;
+  Object.defineProperty(C.retrieval, t, {
+    value: { reviewedAt: Date.now(), correct: ok, streak: ok ? (priorReview?.streak || 0) + 1 : 0 },
+    writable: true, enumerable: true, configurable: true
+  });
+  const old = Object.hasOwn(C.audit, t) ? C.audit[t] : { hits: 0, attempts: 0 };
+  Object.defineProperty(C.audit, t, { value: { hits: ok ? old.hits + 1 : 0, attempts: old.attempts + 1 },
+    writable: true, enumerable: true, configurable: true });
+  for (const st of [S.topics, C.stats]) {
+    if (!Object.hasOwn(st, t)) Object.defineProperty(st, t, { value: { r: 0, n: 0 }, enumerable: true });
+    st[t].n++;
+    st[t].r += Number(ok);
+  }
+  save(); updateBar();
+  $("after").innerHTML = `<div class="explain"><b class="${ok ? "good" : "bad"}">${ok ? "Correct." : `Not quite. Answer: ${KEYS[q.answer]}.`}</b> ${explanationMarkup(q)}</div>` +
+    `<div id="referenceFigure"></div><div class="row"><button class="primary" id="nextBtn">Next</button></div>`;
+  window.renderRequizNotation?.($("after"));
+  addReferenceFigure($("referenceFigure"), q.figure_query);
+  if (activeTopics(C).every(topic => mastered(C, topic))) $("nextBtn").textContent = "See results";
+  $("nextBtn").onclick = next; $("nextBtn").focus({ preventScroll: true });
+  $("after").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function updateBar() {
+  $("sRight").textContent = S.right;
+  $("sDone").textContent = S.done;
+  const topics = activeTopics(C);
+  $("masteryProgress").textContent = `${topics.filter(topic => mastered(C, topic)).length}/${topics.length} topics mastered`;
+}
+
+function finish(complete) {
+  const s = S;
+  S = null;
+  $("summaryTitle").textContent = complete ? "Active topics mastered" : "Practice results";
+  $("again").textContent = complete ? "Practice again" : "Keep practicing";
+  $("sumPct").textContent = s.done ? Math.round(100 * s.right / s.done) + "%" : "–";
+  $("sumLine").textContent = `${s.right} of ${s.done} right`;
+  $("sumTopics").innerHTML = Object.entries(s.topics).sort((a, b) => a[1].r / a[1].n - b[1].r / b[1].n).map(([t, v]) => {
+    const all = C.stats[t] || v;
+    return `<tr><td>${esc(t)}</td><td class="n">${v.r}/${v.n}</td><td class="n">${Math.round(100 * all.r / all.n)}%</td></tr>`;
+  }).join("") || `<tr><td colspan="3" class="muted">No questions answered.</td></tr>`;
+  show("summary");
+}
+$("stop").onclick = () => finish(false);
+$("pCourse").onclick = () => {
+  S = null;
+  courseDetails(C);
+};
+$("again").onclick = () => start(C);
+$("home").onclick = () => courseDetails(C);
+
+document.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]") || optionsMenu.open || $("practice").classList.contains("hidden") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
+  const k = e.key.toUpperCase(), i = "1234".includes(k) ? +k - 1 : KEYS.indexOf(k);
+  if (!S.answered && i >= 0 && i < (S.cur?.choices.length || 0)) answer(i);
+  else if (S.answered && e.key === "Enter" && document.activeElement?.id !== "nextBtn") next();
+});
+
+renderSaved();
+renderActivity();
+</script>
+</body>
+</html>
